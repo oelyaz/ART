@@ -272,6 +272,11 @@ bool StageCache::run(ImProcFunctions &ipf, const procparams::ProcParams &params,
     if (verify_) {
         verify(ipf, params, src, prev_stop);
     }
+    /* The checkpoints may stay on the device (Imagefloat::copyTo copies
+     * between GPU-resident images there), so the next update can resume
+     * from one without an upload.  Only the final image is read on the CPU,
+     * by the monitor and output transforms. */
+    final()->syncCpu();
     return stopped();
 }
 

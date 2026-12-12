@@ -900,10 +900,9 @@ bool ImProcFunctions::processSteps(int first, int last, Imagefloat *img,
         }
     }
     /* A tool listed in gpu::hasFullGPUStage() may leave the image on the
-     * device for the next one.  Whatever follows a segment reads the CPU
-     * planes, and may write them without telling the residency, so the
-     * device copy is dropped here. */
-    img->syncCpuForWrite();
+     * device.  It stays there: the caller syncs it (process() below, and
+     * StageCache::run() for its final image, which keeps its checkpoints on
+     * the device between editor updates). */
     return stop.any();
 }
 
@@ -929,6 +928,9 @@ bool ImProcFunctions::process(Stage stage, Imagefloat *img)
         break;
     }
     }
+    /* Whatever follows a stage reads the CPU planes, and may write them
+     * without telling the residency, so the device copy is dropped here. */
+    img->syncCpuForWrite();
     return stop;
 }
 
