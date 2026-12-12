@@ -113,7 +113,10 @@ gpu::BufferPool *ImProcFunctions::getGPUPool()
 gpu::Context *ImProcFunctions::getGPUContext()
 {
 #ifdef ART_USE_VULKAN
-    if (cur_pipeline == Pipeline::OUTPUT || cur_pipeline == Pipeline::PREVIEW) {
+    // NAVIGATOR is the editor's small preview (navigator, histograms): it
+    // runs on every edit, next to the main view
+    if (cur_pipeline == Pipeline::OUTPUT || cur_pipeline == Pipeline::PREVIEW ||
+        cur_pipeline == Pipeline::NAVIGATOR) {
         return gpu::Context::get();
     }
 #endif
