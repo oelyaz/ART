@@ -29,6 +29,8 @@
 #include "masks.h"
 #include "rescale.h"
 #include "rt_algo.h"
+#include "gpu/stage.h"
+#include "gpu/ops.h"
 
 namespace art { namespace engine {
 
@@ -182,6 +184,131 @@ void texture_boost(array2D<float> &Y,
     }
 }
 
+#ifdef ART_USE_VULKAN
+
+struct TbCombinePC {
+    unsigned int w, h;
+    float strength, strength2, blend;
+};
+
+// texture_boost() on the device; Y is the packed luminance divided by 65535
+bool texture_boost_gpu(gpu::StageRun &run, gpu::Buffer &Y,
+                       const TextureBoostParams::Region &pp, double scale,
+                       bool high_detail)
+{
+    const float full_radius = pp.detailThreshold * 3.5f;
+    const float fradius = full_radius / scale;
+    const int radius = std::max(int(fradius + 0.5f), 1);
+    const float delta = radius / fradius;
+    const float epsilon = 0.001f;
+    const float s =
+        pp.strength >= 0 ? pow_F(pp.strength / 2.f, 0.3f) * 2.f : pp.strength;
+    const float strength = s >= 0 ? 1.f + s : 1.f / (1.f - s);
+    const float strength2 = s >= 0 ? 1.f + s / 4.f : 1.f / (1.f - s / 2.f);
+    const bool isguided = full_radius >= 1.f;
+
+    const int W0 = run.width();
+    const int H0 = run.height();
+    int W = W0;
+    int H = H0;
+    gpu::Buffer *src = &Y;
+    if (fradius > 1.f && delta > 1.01f) {
+        W = int(W * delta + 0.5f);
+        H = int(H * delta + 0.5f);
+        src = run.scratch(size_t(W) * H);
+        gpu::Pass *p = run.reserve(1);
+        if (!src || !p ||
+            !gpu::ops::rescaleBilinear(*p, Y, W0, H0, *src, W, H)) {
+            return false;
+        }
+    }
+
+    gpu::Buffer *mid = run.scratch(size_t(W) * H);
+    gpu::Buffer *base = run.scratch(size_t(W) * H);
+    gpu::Buffer *tmp = run.scratch(size_t(W) * H);
+    gpu::Buffer *mm = run.scratch(2);
+    if (!mid || !base || !tmp || !mm ||
+        !gpu::minMax(run, *src, W, H, *mm) ||
+        !gpu::clampPlane(run, *src, *mid, W, H, 1e-5f, 32.f)) {
+        return false;
+    }
+
+    std::vector<float> blur;
+    if (!isguided && high_detail) {
+        blur = gpu::gaussianKernelWeights(fradius);
+    }
+
+    for (int i = 0; i < pp.iterations; ++i) {
+        if (isguided) {
+            if (!gpu::guidedFilter(run, *mid, *mid, *mid, W, H, radius,
+                                   epsilon)) {
+                return false;
+            }
+        } else if (high_detail) {
+            if (!gpu::convolveSeparable(run, *mid, *tmp, W, H, blur)) {
+                return false;
+            }
+        } else if (!gpu::gaussianBlur(run, *mid, *mid, W, H, fradius)) {
+            return false;
+        }
+        if (!gpu::guidedFilter(run, *mid, *mid, *base, W, H, radius * 4,
+                               epsilon / 10.f)) {
+            return false;
+        }
+        TbCombinePC pc{unsigned(W), unsigned(H), strength, strength2,
+                       float(1.0 / std::pow(2.0, i))};
+        std::vector<gpu::Pass::Binding> b;
+        b.push_back(gpu::Pass::Binding(src, true));
+        b.push_back(gpu::Pass::Binding(mid, false));
+        b.push_back(gpu::Pass::Binding(base, false));
+        b.push_back(gpu::Pass::Binding(mm, false));
+        gpu::Pass *p = run.reserve(1);
+        if (!p || !p->dispatch2D("tb_combine", b, &pc, sizeof(pc), W, H)) {
+            return false;
+        }
+    }
+
+    if (src != &Y) {
+        gpu::Pass *p = run.reserve(1);
+        if (!p || !gpu::ops::rescaleBilinear(*p, *src, W, H, Y, W0, H0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool texture_boost_gpu(Imagefloat *rgb, const TextureBoostParams &params,
+                       double scale, bool high_detail, gpu::Context *ctx,
+                       gpu::BufferPool *pool)
+{
+    gpu::StageRun run(rgb, ctx, pool, "textureBoost");
+    if (!run.ok()) {
+        return false;
+    }
+    const Imagefloat::Mode mode = rgb->mode();
+    gpu::Buffer *Y = run.plane();
+    gpu::Pass *p = run.reserve(1);
+    if (!Y || !p ||
+        !gpu::extractLuminance(*p, run, mode, *Y, 1.f / 65535.f)) {
+        return false;
+    }
+    for (size_t i = 0; i < params.regions.size(); ++i) {
+        if (!params.masks[i].enabled || params.regions[i].strength == 0) {
+            continue;
+        }
+        if (!texture_boost_gpu(run, *Y, params.regions[i], scale,
+                               high_detail)) {
+            return false;
+        }
+    }
+    p = run.reserve(1);
+    return p &&
+           gpu::replaceLuminance(*p, run, mode, *Y, 1.f / 65535.f, nullptr) &&
+           run.commit(Imagefloat::Mode::YUV);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 bool ImProcFunctions::textureBoost(Imagefloat *rgb)
@@ -196,6 +323,22 @@ bool ImProcFunctions::textureBoost(Imagefloat *rgb)
                 ->getPipetteBufferType() == art::utils::BT_SINGLEPLANE_FLOAT) {
         editWhatever = pipetteBuffer->getSinglePlaneBuffer();
     }
+
+    if (params->textureBoost.enabled && !editWhatever &&
+        eid != art::utils::EUID_Masks_DE4 &&
+        (params->textureBoost.showMask < 0 ||
+         cur_pipeline != Pipeline::PREVIEW) &&
+        masksAreTrivial(params->textureBoost.masks, linked_mask_mgr_,
+                        "textureboost")) {
+#ifdef ART_USE_VULKAN
+        if (texture_boost_gpu(rgb, params->textureBoost, scale,
+                              scale == 1 || cur_pipeline == Pipeline::OUTPUT,
+                              getGPUContext(), getGPUPool())) {
+            return false;
+        }
+#endif
+    }
+    rgb->syncCpuForWrite();
 
     if (eid == art::utils::EUID_Masks_DE4) {
         if (getDeltaEColor(rgb, deltaE.x, deltaE.y, offset_x, offset_y,

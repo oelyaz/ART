@@ -108,18 +108,23 @@ bool hasFullGPUStage(const char *op)
     if (!op || !available()) {
         return false;
     }
-    /* See doc/gpu_pipeline.md §3: an explicit list, not one derived from the
-     * SPIR-V registry, because a kernel existing isn't sufficient -- a tool
-     * only belongs here if *every* path from its apply() entry point to the
-     * kernel is free of direct CPU-plane access.
+    /* See doc/gpu_pipeline.md §3c: an explicit list, not one derived from
+     * the SPIR-V registry, because a kernel existing isn't sufficient.  The
+     * apply() funnel does not sync a listed tool's image, so every path from
+     * the tool's entry point must either run on the device through
+     * gpu::StageRun or call syncCpuForWrite() before it touches the CPU
+     * planes.  Add a name here only together with that audit.
      *
-     * The list is empty on purpose. The tools that once qualified (exposure,
-     * saturationVibrance, toneEqualizer) had their GPU paths removed once the
-     * measurements showed they didn't pay for the transfers; what is left of
-     * the backend accelerates work *inside* a tool (denoise, smoothing,
-     * wavelets, NL-means), and each of those syncs the image back to the CPU
-     * before returning. Add a name here only together with that audit. */
+     * Earlier per-tool ports of exposure, saturation and the tone equalizer
+     * were removed because one upload and one download per tool cost more
+     * than the tool.  The tools here stay resident from one to the next, so
+     * a chain of them pays for one transfer each way. */
     static const char *const ported[] = {
+        "saturationVibrance",
+        "textureBoost",
+        "sharpening",
+        "localContrast",
+        "toneCurve",
         nullptr,
     };
     for (int i = 0; ported[i]; ++i) {

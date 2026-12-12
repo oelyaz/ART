@@ -1,0 +1,64 @@
+#version 450
+
+// deconvsharpening (ipsharpen.cc), the per-pixel steps around the blurs.
+// step 0: L += offset, tmpI = max(L, 0), out = NaN
+// step 1: freeze out where the estimate has moved more than 20% from L
+// step 2: L = max((out, or the current estimate if never frozen) - offset, 0)
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Lum { float v[]; } lum;
+layout(std430, set = 0, binding = 1) buffer TmpI { float v[]; } tmpI;
+layout(std430, set = 0, binding = 2) buffer Out { float v[]; } outv;
+layout(std430, set = 0, binding = 3) readonly buffer Blend { float v[]; } blend;
+layout(std430, set = 0, binding = 4) readonly buffer Imp { float v[]; } imp;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint step;
+    float amount;
+} pc;
+
+const float OFFSET = 1000.0;
+
+float get_output(uint i)
+{
+    float t = tmpI.v[i];
+    float l = lum.v[i];
+    if (isnan(t)) {
+        return l;
+    }
+    float b = imp.v[i] != 0.0 ? 0.0 : blend.v[i] * pc.amount;
+    return b * (max(t, 0.0) - l) + l;
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = g.y * pc.w + g.x;
+    if (pc.step == 0u) {
+        float l = lum.v[i] + OFFSET;
+        lum.v[i] = l;
+        tmpI.v[i] = max(l, 0.0);
+        outv.v[i] = uintBitsToFloat(0x7FC00000u);
+    } else if (pc.step == 1u) {
+        if (isnan(outv.v[i])) {
+            float l = lum.v[i];
+            if (abs(tmpI.v[i] - l) > l * 0.2) {
+                outv.v[i] = get_output(i);
+            }
+        }
+    } else {
+        float l = outv.v[i];
+        if (isnan(l)) {
+            l = get_output(i);
+        }
+        lum.v[i] = max(l - OFFSET, 0.0);
+    }
+}

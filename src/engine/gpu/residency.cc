@@ -27,7 +27,9 @@
 
 #include "../settings.h"
 #include "vk_context.h"
+#include "../pipelineprofile.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -37,6 +39,23 @@ namespace art { namespace engine {
 extern const Settings *settings;
 
 namespace {
+
+/* memcpy on all threads, in 4 MiB chunks: a whole image is hundreds of MB,
+ * and one thread cannot keep up with PCIe, let alone with the memory bus. */
+void parallelCopy(void *dst, const void *src, size_t bytes)
+{
+    constexpr size_t CHUNK = size_t(4) << 20;
+    const long n = long((bytes + CHUNK - 1) / CHUNK);
+#ifdef _OPENMP
+#pragma omp parallel for if (n > 1)
+#endif
+    for (long i = 0; i < n; ++i) {
+        const size_t off = size_t(i) * CHUNK;
+        std::memcpy(static_cast<char *>(dst) + off,
+                    static_cast<const char *>(src) + off,
+                    std::min(CHUNK, bytes - off));
+    }
+}
 
 /* See doc/gpu_pipeline.md §2.5/§4. On unconditionally in debug builds;
  * opt-in in release since the memset over every device-resident image
@@ -207,9 +226,10 @@ bool ImageResidency::staleBuffer() const
 
 bool ImageResidency::upload()
 {
+    ART_PROFILE_SCOPE("gpu:upload");
     const size_t bytes = deviceBytes();
     if (buf_->hostVisible()) {
-        std::memcpy(buf_->mapped(), owner_->r.ptrs[0], bytes);
+        parallelCopy(buf_->mapped(), owner_->r.ptrs[0], bytes);
         buf_->flush(0, bytes);
         return true;
     }
@@ -217,17 +237,18 @@ bool ImageResidency::upload()
     if (!ctx || !ensureStagingBuffer()) {
         return false;
     }
-    std::memcpy(staging_buf_->mapped(), owner_->r.ptrs[0], bytes);
+    parallelCopy(staging_buf_->mapped(), owner_->r.ptrs[0], bytes);
     staging_buf_->flush(0, bytes);
     return gpu::copyBufferToBuffer(*ctx, *staging_buf_, 0, *buf_, 0, bytes);
 }
 
 bool ImageResidency::download()
 {
+    ART_PROFILE_SCOPE("gpu:download");
     const size_t bytes = deviceBytes();
     if (buf_->hostVisible() && !stagedReadback()) {
         buf_->invalidate(0, bytes);
-        std::memcpy(owner_->r.ptrs[0], buf_->mapped(), bytes);
+        parallelCopy(owner_->r.ptrs[0], buf_->mapped(), bytes);
         return true;
     }
     gpu::Context *ctx = gpu::Context::get();
@@ -236,7 +257,7 @@ bool ImageResidency::download()
         return false;
     }
     staging_buf_->invalidate(0, bytes);
-    std::memcpy(owner_->r.ptrs[0], staging_buf_->mapped(), bytes);
+    parallelCopy(owner_->r.ptrs[0], staging_buf_->mapped(), bytes);
     return true;
 }
 

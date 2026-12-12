@@ -1,0 +1,77 @@
+#version 450
+
+// gaussianBlur's 5x5 and 7x7 kernels for GAUSS_DIV (mode 1) and GAUSS_MULT
+// (mode 2) with src != dst (gauss5x5div ... gauss7x7mult in gauss.cc).  The
+// (2R+1)^2 weights come from the host, which reproduces the CPU's tables.
+// Within R of the border: mode 1 writes 1, mode 2 leaves dst alone.
+//
+// Each workgroup first copies its tile plus an R-wide apron into shared
+// memory: every source sample is then read from global memory about once
+// instead of (2R+1)^2 times.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) buffer Dst { float v[]; } dst;
+layout(std430, set = 0, binding = 2) readonly buffer Div { float v[]; } dv;
+layout(std430, set = 0, binding = 3) readonly buffer K { float v[]; } k;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint mode;
+    int R;
+} pc;
+
+const uint RMAX = 3u;
+shared float tile[(LX + 2u * RMAX) * (LY + 2u * RMAX)];
+shared float wt[(2u * RMAX + 1u) * (2u * RMAX + 1u)];
+
+void main()
+{
+    const int R = pc.R;
+    const int D = 2 * R + 1;
+    const int TW = int(LX) + 2 * R;
+    const int TH = int(LY) + 2 * R;
+    const ivec2 origin = ivec2(gl_WorkGroupID.xy * uvec2(LX, LY)) - ivec2(R);
+    const int W = int(pc.w), H = int(pc.h);
+
+    for (uint i = gl_LocalInvocationIndex; i < uint(TW * TH); i += LX * LY) {
+        int tx = int(i) % TW, ty = int(i) / TW;
+        int gx = clamp(origin.x + tx, 0, W - 1);
+        int gy = clamp(origin.y + ty, 0, H - 1);
+        tile[i] = src.v[uint(gy) * pc.w + uint(gx)];
+    }
+    for (uint i = gl_LocalInvocationIndex; i < uint(D * D); i += LX * LY) {
+        wt[i] = k.v[i];
+    }
+    barrier();
+
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    int x = int(g.x), y = int(g.y);
+    uint i = g.y * pc.w + g.x;
+    if (x < R || y < R || x >= W - R || y >= H - R) {
+        if (pc.mode == 1u) {
+            dst.v[i] = 1.0;
+        }
+        return;
+    }
+    const int lx = int(gl_LocalInvocationID.x), ly = int(gl_LocalInvocationID.y);
+    float t = 0.0;
+    for (int dy = 0; dy < D; ++dy) {
+        int row = (ly + dy) * TW + lx;
+        for (int dx = 0; dx < D; ++dx) {
+            t += wt[dy * D + dx] * tile[row + dx];
+        }
+    }
+    if (pc.mode == 1u) {
+        dst.v[i] = dv.v[i] / max(t, 0.00001);
+    } else {
+        dst.v[i] = dst.v[i] * t;
+    }
+}

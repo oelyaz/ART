@@ -160,7 +160,7 @@ option(ART_BUILD_LIBART "Build libART, the C library for the server mode" ON)
 if(NOT (ART_BUILD_GUI OR ART_BUILD_CLI OR ART_BUILD_LIBART))
     message(FATAL_ERROR "Nothing to build: enable at least one of ART_BUILD_GUI, ART_BUILD_CLI and ART_BUILD_LIBART")
 endif()
-option(ENABLE_VULKAN "Enable the Vulkan compute backend for GPU acceleration" OFF)
+option(ENABLE_VULKAN "Enable the Vulkan compute backend for GPU acceleration (needs the Vulkan headers and glslc or glslangValidator; disabled with a message if either is missing)" ON)
 option(ART_VULKAN_EMBED_SHADERS "Embed compiled SPIR-V modules in the binary instead of installing them as data files" ON)
 
 # Set installation directories:

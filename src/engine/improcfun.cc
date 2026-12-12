@@ -896,6 +896,11 @@ bool ImProcFunctions::processSteps(int first, int last, Imagefloat *img,
             stop.cur = true;
         }
     }
+    /* A tool listed in gpu::hasFullGPUStage() may leave the image on the
+     * device for the next one.  Whatever follows a segment reads the CPU
+     * planes, and may write them without telling the residency, so the
+     * device copy is dropped here. */
+    img->syncCpuForWrite();
     return stop.any();
 }
 

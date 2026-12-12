@@ -1,0 +1,92 @@
+#version 450
+
+// gaussianBlur's recursive filter (gauss.cc: Young-van Vliet with the
+// Triggs-Sdika boundary), one invocation per row (vertical == 0) or column.
+// T is W x H scratch for the causal pass.  mode 0: dst = blur;
+// 1 (GAUSS_DIV): dst = max(div / (blur > 0 ? blur : 1), 0);
+// 2 (GAUSS_MULT): dst *= blur.  src may be dst in mode 0.
+
+layout(local_size_x_id = 0) in;
+layout(constant_id = 0) const uint LX = 256;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) buffer Tmp { float v[]; } T;
+layout(std430, set = 0, binding = 2) buffer Dst { float v[]; } dst;
+layout(std430, set = 0, binding = 3) readonly buffer Div { float v[]; } dv;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint vertical;
+    uint mode;
+    float B;
+    float b1;
+    float b2;
+    float b3;
+    float M0, M1, M2, M3, M4, M5, M6, M7, M8;
+} pc;
+
+uint lineCount() { return pc.vertical != 0u ? pc.w : pc.h; }
+uint lineLength() { return pc.vertical != 0u ? pc.h : pc.w; }
+
+uint idx(uint line, uint k)
+{
+    return pc.vertical != 0u ? k * pc.w + line : line * pc.w + k;
+}
+
+void emit(uint i, float t)
+{
+    if (pc.mode == 0u) {
+        dst.v[i] = t;
+    } else if (pc.mode == 1u) {
+        dst.v[i] = max(dv.v[i] / (t > 0.0 ? t : 1.0), 0.0);
+    } else {
+        dst.v[i] = dst.v[i] * t;
+    }
+}
+
+void main()
+{
+    uint line = gl_GlobalInvocationID.x;
+    if (line >= lineCount()) {
+        return;
+    }
+    uint n = lineLength();
+    float B = pc.B, b1 = pc.b1, b2 = pc.b2, b3 = pc.b3;
+
+    float s0 = src.v[idx(line, 0u)];
+    float t3 = s0 * (B + b1 + b2 + b3);
+    T.v[idx(line, 0u)] = t3;
+    float t2 = B * src.v[idx(line, 1u)] + b1 * t3 + s0 * (b2 + b3);
+    T.v[idx(line, 1u)] = t2;
+    float t1 = B * src.v[idx(line, 2u)] + b1 * t2 + b2 * t3 + b3 * s0;
+    T.v[idx(line, 2u)] = t1;
+    for (uint k = 3u; k < n; ++k) {
+        float t = B * src.v[idx(line, k)] + b1 * t1 + b2 * t2 + b3 * t3;
+        T.v[idx(line, k)] = t;
+        t3 = t2;
+        t2 = t1;
+        t1 = t;
+    }
+
+    // t1, t2, t3 hold the causal output at n-1, n-2, n-3
+    float sl = src.v[idx(line, n - 1u)];
+    float wm1 = sl + pc.M0 * (t1 - sl) + pc.M1 * (t2 - sl) + pc.M2 * (t3 - sl);
+    float wW = sl + pc.M3 * (t1 - sl) + pc.M4 * (t2 - sl) + pc.M5 * (t3 - sl);
+    float wp1 = sl + pc.M6 * (t1 - sl) + pc.M7 * (t2 - sl) + pc.M8 * (t3 - sl);
+
+    float r1 = wm1;                                     // n-1
+    float r2 = B * t2 + b1 * r1 + b2 * wW + b3 * wp1;   // n-2
+    float r3 = B * t3 + b1 * r2 + b2 * r1 + b3 * wW;    // n-3
+    emit(idx(line, n - 1u), r1);
+    emit(idx(line, n - 2u), r2);
+    emit(idx(line, n - 3u), r3);
+    for (int k = int(n) - 4; k >= 0; --k) {
+        uint i = idx(line, uint(k));
+        float r = B * T.v[i] + b1 * r3 + b2 * r2 + b3 * r1;
+        emit(i, r);
+        r1 = r2;
+        r2 = r3;
+        r3 = r;
+    }
+}

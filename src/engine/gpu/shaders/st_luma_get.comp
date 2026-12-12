@@ -1,0 +1,40 @@
+#version 450
+
+// Luminance of the resident image (RGB or YUV mode, row-padded planes) into a packed W x H plane.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) writeonly buffer Y { float v[]; } yOut;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;       // 0 = RGB, 1 = YUV (g = Y)
+    float scale;
+    int has_blend;  // unused
+    float ws0;
+    float ws1;
+    float ws2;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    float y;
+    if (pc.mode == 0) {
+        y = img.v[s] * pc.ws0 + img.v[pc.plane + s] * pc.ws1 +
+            img.v[2u * pc.plane + s] * pc.ws2;
+    } else {
+        y = img.v[pc.plane + s];
+    }
+    yOut.v[g.y * pc.w + g.x] = y * pc.scale;
+}

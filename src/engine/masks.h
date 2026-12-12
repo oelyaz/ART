@@ -76,6 +76,13 @@ bool generateMasks(Imagefloat *rgb, const Glib::ustring &toolname,
                    std::vector<array2D<float>> *Lmask,
                    std::vector<array2D<float>> *abmask, ProgressListener *pl);
 
+/* True when generateMasks() would compute the constant 1 for every enabled
+ * mask in `masks` and no other tool links to any of them, so a tool may skip
+ * the masks altogether.  Conservative: a mask counts as trivial only when it
+ * equals the default Mask in everything but its name. */
+bool masksAreTrivial(const std::vector<procparams::Mask> &masks,
+                     LinkedMaskManager &mmgr, const Glib::ustring &toolname);
+
 enum class MasksEditID { H = 0, C, L };
 void fillPipetteMasks(Imagefloat *rgb, PlanarWhateverData<float> *editWhatever,
                       MasksEditID id, bool multithread);

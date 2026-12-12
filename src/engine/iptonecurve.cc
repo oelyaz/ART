@@ -23,6 +23,7 @@
 #include "improcfun.h"
 #include "linalgebra.h"
 #include "sleef.h"
+#include "gpu/stage.h"
 
 #include <fstream>
 
@@ -572,10 +573,265 @@ private:
     const Curve &c2_;
 };
 
+/* A user tone curve resampled to a Catmull-Rom curve over the expanded range
+ * [0, whitept] (see expand_range), in linear space. */
+std::vector<double> adjust_curve(std::vector<double> c, float whitept)
+{
+    const auto expand = [whitept](double x) -> double {
+        return expand_range(whitept, x);
+    };
+    std::map<double, double> m;
+    art::utils::DiagonalCurveType tp = art::utils::DiagonalCurveType(c[0]);
+    bool add_c = (tp == art::utils::DCT_CatmullRom || tp == art::utils::DCT_Spline);
+    DiagonalCurve curve(c);
+    for (int i = 0; i < 25; ++i) {
+        double x = double(i) / 100.0;
+        double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
+        double y = curve.getVal(v);
+        y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
+        m[expand(x)] = expand(y);
+    }
+    for (int i = 25, j = 2; i < 100;) {
+        double x = double(i) / 100.0;
+        double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
+        double y = curve.getVal(v);
+        y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
+        m[expand(x)] = expand(y);
+        i += j;
+        j *= 2;
+    }
+    if (add_c) {
+        for (size_t i = 0; i < (c.size() - 1) / 2; ++i) {
+            double x = c[2 * i + 1];
+            double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
+            double y = curve.getVal(v);
+            y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
+            m[expand(x)] = expand(y);
+        }
+    } else {
+        m[expand(1.0)] = expand(curve.getVal(1.0));
+    }
+    c = {art::utils::DCT_CatmullRom};
+    for (auto &p : m) {
+        c.push_back(p.first);
+        c.push_back(p.second);
+    }
+    return c;
+}
+
+/* The two user curves, preceded by the contrast curve when there is one;
+ * get() is all three in a row. */
+class CombinedCurve: public NonCopyable {
+public:
+    CombinedCurve(const ToneCurveParams &tc, double scale, float whitept,
+                  std::unique_ptr<Curve> contrast):
+        ccurve(std::move(contrast)),
+        tcurve2(adjust_curve(tc.curve2, whitept),
+                CURVES_MIN_POLY_POINTS / max(int(scale), 1)),
+        tcurve1(adjust_curve(tc.curve, whitept),
+                CURVES_MIN_POLY_POINTS / max(int(scale), 1)),
+        dcurve(tcurve1, tcurve2)
+    {
+        if (ccurve) {
+            dccurve.reset(new DoubleCurve(*ccurve, dcurve));
+        }
+    }
+
+    const Curve &get() const
+    {
+        return dccurve ? static_cast<const Curve &>(*dccurve) : dcurve;
+    }
+
+    std::unique_ptr<Curve> ccurve;
+    DiagonalCurve tcurve2;
+    DiagonalCurve tcurve1;
+    DoubleCurve dcurve;
+
+private:
+    std::unique_ptr<DoubleCurve> dccurve;
+};
+
+#ifdef ART_USE_VULKAN
+
+struct TcNeutralPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    float whitept, whitecoeff;
+    float rhue, bhue, yhue, rrange, brange, yrange;
+    unsigned int ext_n;
+    float ext_scale;
+};
+
+/* apply_tc() in NEUTRAL mode with no base curve, on the device.  The table
+ * is ToneCurve's LUT followed by samples of the curve above 1, where
+ * curves::setLutVal evaluates the curve itself. */
+struct TcSatPC {
+    unsigned int w, h, stride, plane;
+    unsigned int sat_n;
+    float sat_scale;
+    unsigned int sat_extrapolate;
+    unsigned int c2_n;
+    unsigned int use_c2;
+};
+
+/* apply_satcurve()'s two curves as tables for tc_sat.comp; see there. */
+void satcurve_tables(const FlatCurve &curve, const DiagonalCurve &curve2,
+                     float whitept, std::vector<float> &sat, TcSatPC &pc,
+                     std::vector<float> &c2)
+{
+    constexpr unsigned int N = 65536;
+    sat.resize(N);
+    if (whitept == 1.f) {
+        LUTf lut;
+        satcurve_lut(curve, lut, whitept);
+        for (unsigned int i = 0; i < N; ++i) {
+            sat[i] = lut[int(i)];
+        }
+        pc.sat_scale = 65535.f;
+        pc.sat_extrapolate = 1;
+    } else {
+        // remap() is constant from max(whitept, 1) on
+        const SatCurveRemap remap(whitept);
+        const float ymax = std::max(whitept, 1.f);
+        for (unsigned int i = 0; i < N; ++i) {
+            sat[i] = curve.getVal(remap(ymax * float(i) / float(N - 1))) * 2.f;
+        }
+        pc.sat_scale = float(N - 1) / ymax;
+        pc.sat_extrapolate = 0;
+    }
+    pc.sat_n = N;
+    pc.use_c2 = curve2.isIdentity() ? 0 : 1;
+    c2.assign(2, 0.f);
+    if (pc.use_c2) {
+        c2.resize(N);
+        for (unsigned int i = 0; i < N; ++i) {
+            c2[i] = curve2.getVal(double(i) / double(N - 1));
+        }
+    }
+    pc.c2_n = c2.size();
+}
+
+bool tone_curve_neutral_gpu(Imagefloat *img, const Curve &curve,
+                            float whitept, const Glib::ustring &working,
+                            const Glib::ustring &output,
+                            const FlatCurve *satl, const DiagonalCurve *satc,
+                            gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    gpu::StageRun run(img, ctx, pool, "toneCurve");
+    if (!run.ok() || !gpu::rgbOrYuv(img->mode())) {
+        return false;
+    }
+
+    ToneCurve tc;
+    tc.Set(curve, whitept);
+    constexpr float ext_scale = 4096.f;
+    const float ext_range = std::max(whitept, 1.f) + 1.f;
+    const unsigned int ext_n =
+        std::min(unsigned(ext_range * ext_scale), 16u * 65536u) + 2u;
+    std::vector<float> table(65536 + ext_n);
+    for (int i = 0; i < 65536; ++i) {
+        table[i] = tc.lutToneCurve[i];
+    }
+    for (unsigned int i = 0; i < ext_n; ++i) {
+        table[65536 + i] = curve.getVal(1.0 + double(i) / ext_scale) * 65535.0;
+    }
+
+    NeutralToneCurve::ApplyState st(working, output, nullptr);
+    std::vector<float> mats(36);
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            mats[i * 3 + j] = st.ws[i][j];
+            mats[9 + i * 3 + j] = st.iws[i][j];
+            mats[18 + i * 3 + j] = st.to_out[i][j];
+            mats[27 + i * 3 + j] = st.to_work[i][j];
+        }
+    }
+
+    const gpu::ImageLayout &l = run.layout();
+    gpu::Buffer *lut = run.upload(table);
+    gpu::Buffer *m = run.upload(mats);
+    if (!lut || !m) {
+        return false;
+    }
+    const bool do_sat = satl && satc;
+    TcSatPC spc{l.w, l.h, l.stride, l.plane, 0, 0.f, 0, 0, 0};
+    gpu::Buffer *sbuf = nullptr;
+    gpu::Buffer *c2buf = nullptr;
+    if (do_sat) {
+        std::vector<float> sat, c2;
+        satcurve_tables(*satl, *satc, whitept, sat, spc, c2);
+        sbuf = run.upload(sat);
+        c2buf = run.upload(c2);
+        if (!sbuf || !c2buf) {
+            return false;
+        }
+    }
+
+    TcNeutralPC pc{l.w, l.h, l.stride, l.plane, gpu::modeCode(img->mode()),
+                   tc.whitept, tc.whitecoeff, st.rhue, st.bhue, st.yhue,
+                   st.rrange, st.brange, st.yrange, ext_n, ext_scale};
+    std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(&run.image(), true),
+                                      gpu::Pass::Binding(lut, false),
+                                      gpu::Pass::Binding(m, false)};
+    // both dispatches in one Pass: the image is written only here
+    gpu::Pass *p = run.reserve(2);
+    if (!p || !p->dispatch2D("tc_neutral", b, &pc, sizeof(pc), l.w, l.h)) {
+        return false;
+    }
+    if (do_sat) {
+        std::vector<gpu::Pass::Binding> sb{
+            gpu::Pass::Binding(&run.image(), true),
+            gpu::Pass::Binding(sbuf, false), gpu::Pass::Binding(c2buf, false),
+            gpu::Pass::Binding(m, false)};
+        if (!p->dispatch2D("tc_sat", sb, &spc, sizeof(spc), l.w, l.h)) {
+            return false;
+        }
+    }
+    return run.commit(Imagefloat::Mode::RGB);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 void ImProcFunctions::toneCurve(Imagefloat *img)
 {
+#ifdef ART_USE_VULKAN
+    {
+        const auto &tcp = params->toneCurve;
+        const art::utils::EditUniqueID id =
+            pipetteBuffer ? pipetteBuffer->getEditID() : art::utils::EUID_None;
+        const bool pipette = id == art::utils::EUID_ToneCurve1 ||
+                             id == art::utils::EUID_ToneCurve2 ||
+                             id == art::utils::EUID_ToneCurveSaturation ||
+                             id == art::utils::EUID_ToneCurveSaturation2;
+        if (tcp.enabled && !pipette && !(histToneCurve && *histToneCurve) &&
+            tcp.curveMode == ToneCurveParams::TcMode::NEUTRAL &&
+            tcp.curveMode2 == ToneCurveParams::TcMode::NEUTRAL &&
+            tcp.basecurve == ToneCurveParams::BcMode::LINEAR &&
+            !tcp.contrastLegacyMode) {
+            const float whitept = tcp.hasWhitePoint() ? tcp.whitePoint : 1.f;
+            ImProcData im(params, scale, multiThread);
+            CombinedCurve cc(tcp, scale, whitept,
+                             get_contrast_curve(img, im, tcp.contrast,
+                                                whitept));
+            const FlatCurve satl(tcp.saturation, false,
+                                 CURVES_MIN_POLY_POINTS / max(int(scale), 1));
+            const DiagonalCurve satc(tcp.saturation2);
+            const bool sat = !satl.isIdentity() || !satc.isIdentity();
+            if (tone_curve_neutral_gpu(img, cc.get(), whitept,
+                                       params->icm.workingProfile,
+                                       params->icm.outputProfile,
+                                       sat ? &satl : nullptr,
+                                       sat ? &satc : nullptr,
+                                       getGPUContext(), getGPUPool())) {
+                return;
+            }
+        }
+    }
+#endif
+    img->syncCpuForWrite();
+
     if (histToneCurve && *histToneCurve) {
         img->setMode(Imagefloat::Mode::RGB, multiThread);
         update_tone_curve_histogram(img, *histToneCurve,
@@ -645,62 +901,10 @@ void ImProcFunctions::toneCurve(Imagefloat *img)
                                         whitept);
         }
 
-        const auto expand = [whitept](double x) -> double {
-            return expand_range(whitept, x);
-        };
-
-        const auto adjust =
-            [&expand](std::vector<double> c) -> std::vector<double> {
-            std::map<double, double> m;
-            art::utils::DiagonalCurveType tp = art::utils::DiagonalCurveType(c[0]);
-            bool add_c = (tp == art::utils::DCT_CatmullRom || tp == art::utils::DCT_Spline);
-            DiagonalCurve curve(c);
-            for (int i = 0; i < 25; ++i) {
-                double x = double(i) / 100.0;
-                double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
-                double y = curve.getVal(v);
-                y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
-                m[expand(x)] = expand(y);
-            }
-            for (int i = 25, j = 2; i < 100;) {
-                double x = double(i) / 100.0;
-                double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
-                double y = curve.getVal(v);
-                y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
-                m[expand(x)] = expand(y);
-                i += j;
-                j *= 2;
-            }
-            if (add_c) {
-                for (size_t i = 0; i < (c.size() - 1) / 2; ++i) {
-                    double x = c[2 * i + 1];
-                    double v = Color::gammatab_srgb[x * 65535.0] / 65535.0;
-                    double y = curve.getVal(v);
-                    y = Color::igammatab_srgb[y * 65535.0] / 65535.0;
-                    m[expand(x)] = expand(y);
-                }
-            } else {
-                m[expand(1.0)] = expand(curve.getVal(1.0));
-            }
-            c = {art::utils::DCT_CatmullRom};
-            for (auto &p : m) {
-                c.push_back(p.first);
-                c.push_back(p.second);
-            }
-            return c;
-        };
-
-        DiagonalCurve tcurve2(adjust(params->toneCurve.curve2),
-                              CURVES_MIN_POLY_POINTS / max(int(scale), 1));
-        DiagonalCurve tcurve1(adjust(params->toneCurve.curve),
-                              CURVES_MIN_POLY_POINTS / max(int(scale), 1));
-        DoubleCurve dcurve(tcurve1, tcurve2);
-        std::unique_ptr<Curve> dccurve;
-        Curve *tcurve = &dcurve;
-        if (ccurve) {
-            dccurve.reset(new DoubleCurve(*ccurve, dcurve));
-            tcurve = dccurve.get();
-        }
+        CombinedCurve cc(params->toneCurve, scale, whitept, std::move(ccurve));
+        const Curve *tcurve = &cc.get();
+        const DiagonalCurve &tcurve1 = cc.tcurve1;
+        const DiagonalCurve &tcurve2 = cc.tcurve2;
 
         if (single_curve && editImgFloat &&
             (editID == art::utils::EUID_ToneCurve1 || editID == art::utils::EUID_ToneCurve2)) {
@@ -714,8 +918,8 @@ void ImProcFunctions::toneCurve(Imagefloat *img)
                      params->toneCurve.perceptualStrength, whitept,
                      basecurve.get(), multiThread);
         } else {
-            if (ccurve) {
-                tc.Set(*ccurve, whitept);
+            if (cc.ccurve) {
+                tc.Set(*cc.ccurve, whitept);
                 apply_tc(img, tc, params->toneCurve.curveMode,
                          params->icm.workingProfile, params->icm.outputProfile,
                          100, whitept, nullptr, multiThread);

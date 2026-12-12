@@ -1,0 +1,93 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// apply_satcurve (iptonecurve.cc) on the resident image, in RGB mode.
+//
+// sat holds the chroma multiplier as a function of XYZ Y: for a white point
+// of 1 it is the CPU's own LUT (sat_extrapolate = 1 reproduces its
+// LUT_CLIP_BELOW-only lookup, which extrapolates above the table); otherwise
+// samples of curve.getVal(remap(Y)) * 2 over [0, 1 / sat_scale * (n - 1)],
+// constant above.  c2 holds curve2.getVal(x) over [0, 1], applied to
+// cz * 50 when use_c2 is set.  mats is the tone curve's matrix block: ws at
+// 0, iws at 9.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Sat { float v[]; } sat;
+layout(std430, set = 0, binding = 2) readonly buffer C2 { float v[]; } c2;
+layout(std430, set = 0, binding = 3) readonly buffer Mats { float v[]; } m;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    uint sat_n;
+    float sat_scale;
+    uint sat_extrapolate;
+    uint c2_n;
+    uint use_c2;
+} pc;
+
+#include "jzazbz.glsl"
+
+vec3 row(uint o, uint i)
+{
+    return vec3(m.v[o + 3u * i], m.v[o + 3u * i + 1u], m.v[o + 3u * i + 2u]);
+}
+
+// LUTf::operator[](float) with LUT_CLIP_BELOW, and LUT_CLIP_ABOVE unless
+// sat_extrapolate is set
+float sat_lookup(float Y)
+{
+    float index = Y * pc.sat_scale;
+    uint n = pc.sat_n;
+    if (index < 0.0 || isnan(index)) {
+        return sat.v[0];
+    }
+    uint idx;
+    if (index > float(n - 2u)) {
+        if (pc.sat_extrapolate == 0u) {
+            return sat.v[n - 1u];
+        }
+        idx = n - 2u;
+    } else {
+        idx = uint(index);
+    }
+    float p1 = sat.v[idx];
+    return p1 + (sat.v[idx + 1u] - p1) * (index - float(idx));
+}
+
+float c2_lookup(float x)
+{
+    uint n = pc.c2_n;
+    float index = clamp(x, 0.0, 1.0) * float(n - 1u);
+    uint idx = min(uint(index), n - 2u);
+    float p1 = c2.v[idx];
+    return p1 + (c2.v[idx + 1u] - p1) * (index - float(idx));
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    vec3 rgb = vec3(img.v[s], img.v[pc.plane + s], img.v[2u * pc.plane + s]) / 65535.0;
+    vec3 ws0 = row(0u, 0u), ws1 = row(0u, 1u), ws2 = row(0u, 2u);
+    float Y = dot(ws1, rgb);
+    vec3 jch = rgb2jzczhz(rgb, ws0, ws1, ws2);
+    float cz = jch.y;
+    if (pc.use_c2 != 0u) {
+        cz = c2_lookup(cz * 50.0) / 50.0;
+    }
+    cz *= sat_lookup(Y);
+    rgb = jzczhz2rgb(jch.x, cz, jch.z, row(9u, 0u), row(9u, 1u), row(9u, 2u)) * 65535.0;
+    img.v[s] = rgb.x;
+    img.v[pc.plane + s] = rgb.y;
+    img.v[2u * pc.plane + s] = rgb.z;
+}

@@ -4984,20 +4984,7 @@ namespace {
 bool dnUploadRows(Context &ctx, BufferPool &staging, float * const *rows,
                   int W, int H, Buffer &dst)
 {
-    const size_t bytes = size_t(W) * size_t(H) * sizeof(float);
-    if (dst.mapped()) {
-        float *m = (float *)dst.mapped();
-        for (int y = 0; y < H; ++y) {
-            std::memcpy(m + (size_t)y * W, rows[y], (size_t)W * sizeof(float));
-        }
-        dst.flush(0, bytes);
-        return true;
-    }
-    std::vector<float> packed((size_t)W * H);
-    for (int y = 0; y < H; ++y) {
-        std::memcpy(&packed[(size_t)y * W], rows[y], (size_t)W * sizeof(float));
-    }
-    return uploadToBuffer(ctx, &staging, packed.data(), bytes, dst);
+    return uploadRows(ctx, &staging, rows, W, H, dst);
 }
 
 /* Download a W x H pool buffer back into row-pointer CPU data. Counterpart
@@ -5005,23 +4992,7 @@ bool dnUploadRows(Context &ctx, BufferPool &staging, float * const *rows,
 bool dnDownloadRows(Context &ctx, BufferPool &staging, Buffer &src,
                     float * const *rows, int W, int H)
 {
-    const size_t bytes = size_t(W) * size_t(H) * sizeof(float);
-    if (src.mapped()) {
-        src.invalidate(0, bytes);
-        const float *m = (const float *)src.mapped();
-        for (int y = 0; y < H; ++y) {
-            std::memcpy(rows[y], m + (size_t)y * W, (size_t)W * sizeof(float));
-        }
-        return true;
-    }
-    std::vector<float> packed((size_t)W * H);
-    if (!downloadFromBuffer(ctx, &staging, src, 0, packed.data(), bytes)) {
-        return false;
-    }
-    for (int y = 0; y < H; ++y) {
-        std::memcpy(rows[y], &packed[(size_t)y * W], (size_t)W * sizeof(float));
-    }
-    return true;
+    return downloadRows(ctx, &staging, src, rows, W, H);
 }
 
 bool dnWaveletStandalone(int W, int H, float **L, float **a, float **b,
@@ -5207,51 +5178,14 @@ struct DenoiseSession::Impl {
      * succeeds once dst exists. */
     bool up(Buffer &dst, float **src) const
     {
-        const size_t bytes = planeBytes();
-        if (dst.mapped()) {
-            float *m = (float *)dst.mapped();
-            for (int y = 0; y < H; ++y) {
-                std::memcpy(m + (size_t)y * W, src[y], (size_t)W * sizeof(float));
-            }
-            dst.flush(0, bytes);
-            return true;
-        }
         Context *ctx = Context::get();
-        if (!ctx) {
-            return false;
-        }
-        std::vector<float> packed((size_t)W * H);
-        for (int y = 0; y < H; ++y) {
-            std::memcpy(&packed[(size_t)y * W], src[y], (size_t)W * sizeof(float));
-        }
-        return uploadToBuffer(*ctx, &ctx->stagingPoolForThisThread(),
-                              packed.data(), bytes, dst);
+        return ctx && uploadRows(*ctx, nullptr, src, W, H, dst);
     }
 
     bool down(float **dst, Buffer &srcbuf) const
     {
-        const size_t bytes = planeBytes();
-        if (srcbuf.mapped()) {
-            srcbuf.invalidate(0, bytes);
-            const float *m = (const float *)srcbuf.mapped();
-            for (int y = 0; y < H; ++y) {
-                std::memcpy(dst[y], m + (size_t)y * W, (size_t)W * sizeof(float));
-            }
-            return true;
-        }
         Context *ctx = Context::get();
-        if (!ctx) {
-            return false;
-        }
-        std::vector<float> packed((size_t)W * H);
-        if (!downloadFromBuffer(*ctx, &ctx->stagingPoolForThisThread(), srcbuf,
-                                0, packed.data(), bytes)) {
-            return false;
-        }
-        for (int y = 0; y < H; ++y) {
-            std::memcpy(dst[y], &packed[(size_t)y * W], (size_t)W * sizeof(float));
-        }
-        return true;
+        return ctx && downloadRows(*ctx, nullptr, srcbuf, dst, W, H);
     }
 };
 

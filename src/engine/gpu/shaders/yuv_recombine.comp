@@ -37,8 +37,10 @@ void main()
 
     float newY = tY.v[o];
 
+    // guided_smoothing (ipsmoothing.cc): bump = oY > 1e-5 ? iY / oY : 1,
+    // oY being the luminance of the chroma source and iY the target's
     if (pc.bump != 0) {
-        float s = newY > 1e-5 ? chromaY / newY : 1.0;
+        float s = chromaY > 1e-5 ? newY / chromaY : 1.0;
         u *= s;
         v *= s;
     }

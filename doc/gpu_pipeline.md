@@ -406,9 +406,9 @@ something finally needs CPU pixels via `syncToCpu()` (which is what
 `Imagefloat::syncCpu*` calls at every plane-access boundary elsewhere in the
 codebase).
 
-No tool currently stays resident across an `apply()` boundary — see §3 — so
-in practice each GPU path pays one upload and one download. The state machine
-still earns its keep *inside* a path: `ipdenoise.cc` chains a long run of
+The tools of §3c stay resident across `apply()` boundaries, so a chain of
+them pays one upload and one download. The state machine also works *inside*
+a path: `ipdenoise.cc` chains a long run of
 kernels between the two transfers, and `DenoiseSession::output` leaving the
 image GPU-resident is what lets `finalSmoothing` pick it straight back up
 instead of downloading and re-uploading it (see §2.6).
@@ -585,18 +585,10 @@ struct matching the shader's `layout(push_constant) uniform PC {...}`, push a
 `dispatch2D`, `submitAndWait()`, `reportTimings()`.
 
 `opEnabled("smoothing")` is the `ART_GPU_DISABLE_OPS` hook from `gpu.cc`.
-`hasFullGPUStage()` (also in `gpu.cc`) is a separate, stricter check, used by
-the `apply()` funnel in `improcfun.cc:628` to decide whether a stage tool needs
-a forced `syncCpuForWrite()` before it runs. **Its list is deliberately
-empty.** A tool qualifies only if *every* path from its `apply()` entry point
-to a kernel is free of direct CPU-plane access, and none is: the tools that
-once were (exposure, saturation/vibrance, the tone equalizer) had their GPU
-paths reverted after measurement showed they didn't pay for the transfers, and
-their kernels are gone with them. So `apply()` syncs before every tool today,
-and each GPU path re-uploads through `ImageResidency` on entry. That upload is
-cheap — one buffer for the image's lifetime, one contiguous transfer — but it
-isn't free, which is the whole reason the list exists; re-populating it is the
-lever for a tool that turns out to be worth running end to end on the device.
+`hasFullGPUStage()` (also in `gpu.cc`) is a separate, stricter check. The
+`apply()` funnel in `improcfun.cc` uses it to decide if a stage tool needs a
+forced `syncCpuForWrite()` before it runs. The tools in its list sync their
+own image and can stay on the device from one tool to the next; see §3c.
 
 ## 3b. Tiling (images larger than one device buffer)
 
@@ -726,6 +718,89 @@ staging, will want them re-measured.  `ART_GPU_TILE_FORCE=1` ignores the limits
 updating *every* dispatcher doesn't fail: the shader reads whatever the
 missing bytes happen to hold.  `grep` the shader's name across `src/` before
 touching it.
+
+## 3c. Stage tools that stay on the device
+
+A tool listed in `gpu::hasFullGPUStage()` (`gpu.cc`) runs end to end on the device and leaves the image there. The next listed tool starts from the device copy. A chain of listed tools therefore pays for one upload and one download, where a per-tool port pays for both in every tool.
+
+The listed tools:
+
+| Tool (`apply()` name) | Runs on the device | Runs on the CPU |
+|---|---|---|
+| `sharpening` | Method "rld": blend mask, `markImpulse`, 20 RL iterations, `multiply` | Corner boost, methods "usm" and "psf", show mask |
+| `textureBoost` | All regions, guided and Gaussian paths | Non-trivial masks, mask pipettes |
+| `saturationVibrance` | All of it | Never |
+| `localContrast` | Wavelet decomposition, level statistics, curve, reconstruction | Non-trivial masks, mask pipettes |
+| `toneCurve` | Mode "Neutral" in both curves, with the contrast slider, the white point, and both saturation curves | Other modes, base curve, legacy contrast, histogram, pipettes |
+
+A mask is trivial when `masksAreTrivial()` (`masks.cc`) is true. Then every enabled mask equals the default `Mask` apart from its name, and no other tool links to it. Such a mask is the constant 1, so the device path skips `generateMasks()`.
+
+### The contract
+
+The `apply()` funnel does not sync the image of a listed tool. The tool must do one of these:
+
+1. Run through `gpu::StageRun` (`gpu/stage.h`) and return when `commit()` succeeds.
+2. Call `syncCpuForWrite()` before its first read or write of the CPU planes.
+
+`StageRun` makes the pixels available on the device with `forRead()`, so the CPU copy stays valid until `commit()`. If the tool declines before `commit()`, it has nothing to undo. `commit()` submits the work, marks the image `GPU_ONLY`, and sets its mode.
+
+A tool writes the residency buffer only in its last dispatches. All earlier work uses scratch planes. A `PassSeq` boundary inside the tool can then never expose a half-written image.
+
+> Flag: if the device fails during `commit()` while the image was already `GPU_ONLY`, the pixels are lost. `StageRun` logs this once, and the device-lost latch sends later work to the CPU. The output of that one render is wrong.
+
+`ImProcFunctions::processSteps()` calls `syncCpuForWrite()` at the end of every segment. Code after a segment reads the CPU planes and can write them without the residency, so `processSteps()` drops the device copy there. When `STAGE_2` and `STAGE_3` both have listed tools, an export downloads the image twice.
+
+The stage kernels read the residency buffer directly (row stride and plane offset in push constants), in RGB, YUV, or LAB mode. Most of them accept RGB and YUV only; `gpu::rgbOrYuv()` checks the mode before a tool starts.
+
+### Matching the CPU
+
+`gpu::gaussianBlur()` (`gpu/stage.cc`) selects the same method as `gaussianBlurImpl()` (`gauss.cc`) for the same sigma:
+
+| Sigma | Kernel |
+|---|---|
+| Below 0.25 | Copy |
+| Below 0.6 | 3x3 with the CPU's edge kernels, or the separable 3-tap kernel when `src == dst` |
+| Up to 1.15, `GAUSS_DIV` or `GAUSS_MULT`, `src != dst` | The CPU's 5x5 or 7x7 table |
+| Below 25 | Young-van Vliet recursive filter, one invocation per row or column (`gb_iir.comp`) |
+| 25 and above | The same filter with the boundary matrix of the scalar CPU code |
+
+`gauss7x7div` and `gauss7x7mult` weight the tap at (-2, +1) with `c21 * c21` instead of `c21`. The GPU table does the same, so that both paths give the same result.
+
+### Uploads
+
+`StageRun::upload()` never writes into a pooled buffer from the host. A nested `PoolScope` can release a buffer that a recorded, unsubmitted dispatch still reads. A host write would then replace the data of that dispatch. Small payloads go into the command buffer with `Pass::updateBuffer()`. A payload above 64 KiB waits until `flush()` has submitted all pending work.
+
+### Checking a stage tool
+
+`tools/gpu/compare.sh` exports an image with `ART_GPU=0` and with `ART_GPU=1 ART_GPU_DEBUG=poison`, then compares the two 32-bit TIFF files with `tools/gpu/tiffdiff.c`. `tools/gpu/bench.sh` adds the wall time and the operator profile of both runs.
+
+Results on lavapipe for a synthetic 6 MP raw (2992x1992 after crop), on a 0 to 1 scale:
+
+| Profile | Largest difference | Mean difference | Samples above 0.002 |
+|---|---|---|---|
+| Saturation and vibrance | 0.000007 | 0.0000001 | 0 |
+| Texture boost (default and guided) | 0.001 | 0.0000005 | 0 |
+| Sharpening, radius 1.6 | 0.007 | 0.0000002 | 2 |
+| Local contrast | 0.00003 | 0.0000003 | 0 |
+| Tone curve, white point 2.5, contrast -15 | 0.0006 | 0.00005 | 0 |
+
+`ART_GPU_FORCE_DISCRETE_STAGING=1` gives the same numbers, and so does a GTX 1070 Ti, except sharpening (14 to 17 samples above 0.002).
+
+Export times on a GTX 1070 Ti with a Ryzen 5 5600X, for a synthetic 24 MP raw, JPEG output, median of 3 runs (`tools/gpu/bench.sh`):
+
+| Profile | `ART_GPU=0` | `ART_GPU=1` |
+|---|---|---|
+| Denoise, sharpening, local contrast, texture boost, tone curve, saturation | 8.89 s | 3.49 s |
+| The same without denoise | 5.03 s | 2.79 s |
+| "Noise Reduction Low" | 3.99 s | 1.90 s |
+| "Standard Film Curve" | 2.21 s | 1.73 s |
+| Neutral | 1.08 s | 1.19 s |
+
+The neutral profile has no ported tool, so it shows the cost of opening the device. Per tool on that machine: local contrast 822 to 79 ms, texture boost 517 to 74 ms, and sharpening 944 to 287 ms. The tone curve goes from 527 to 9 ms, and saturation from 194 to 4 ms.
+
+The row transfers of `plane_io.h` (`uploadRows()`, `downloadRows()`) copy on all threads, straight into the mapped buffer or into a staging buffer. They replace four copies of a loop that went through an intermediate vector. `ImageResidency` transfers copy on all threads too.
+
+`yuv_recombine.comp` computed the chroma scale of `denoise::finalSmoothing` as filtered luminance divided by target luminance. `guided_smoothing()` on the CPU uses target divided by filtered. Before the fix, a profile with the settings of "Noise Reduction Low" gave a mean difference of 0.006 to 0.009. Between 34% and 53% of the samples were above 0.002. After the fix, the largest difference of that denoise step is 0.00005.
 
 ## 4. Pitfalls, environment variables, and testing the discrete-GPU path
 

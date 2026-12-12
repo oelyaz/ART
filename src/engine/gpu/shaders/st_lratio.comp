@@ -1,0 +1,52 @@
+#version 450
+
+// multiply() (rt_algo.cc) on the resident image: where den > 0, scale R, G
+// and B by num / den.  Input in RGB or YUV mode, output in RGB mode.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Num { float v[]; } num;
+layout(std430, set = 0, binding = 2) readonly buffer Den { float v[]; } den;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    float ws0;
+    float ws1;
+    float ws2;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    uint p = g.y * pc.w + g.x;
+    float r = img.v[s];
+    float gg = img.v[pc.plane + s];
+    float b = img.v[2u * pc.plane + s];
+    if (pc.mode == 1) {
+        float Y = gg, u = b, v = r;
+        b = Y - u;
+        r = v + Y;
+        gg = (Y - r * pc.ws0 - b * pc.ws2) / pc.ws1;
+    }
+    float d = den.v[p];
+    if (d > 0.0) {
+        float f = num.v[p] / d;
+        r *= f;
+        gg *= f;
+        b *= f;
+    }
+    img.v[s] = r;
+    img.v[pc.plane + s] = gg;
+    img.v[2u * pc.plane + s] = b;
+}

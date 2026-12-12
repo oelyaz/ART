@@ -1,0 +1,85 @@
+#version 450
+
+// Per-workgroup partial statistics of one W x H wavelet band, for
+// local_contrast_wavelets (iplocalcontrast.cc).  Six slots per workgroup:
+// mode 0 (eval_avg):   sumP, cntP, maxP over v >= 5;  sumN, cntN, minN over v < -5
+// mode 1 (eval_sigma): sum (v-avgP)^2, cntP over v >= 5; sum (v-avgN)^2, cntN over v <= -5
+// mode 2:              sum, count over every value
+// Counts are stored as uint bits.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Band { float v[]; } band;
+layout(std430, set = 0, binding = 1) writeonly buffer Part { float v[]; } part;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint offset;    // first float of the band in `band`
+    uint outBase;   // first workgroup slot of the band in `part`
+    uint mode;
+    float avgP;
+    float avgN;
+} pc;
+
+shared float s0[LX * LY];
+shared uint c0[LX * LY];
+shared float s1[LX * LY];
+shared float s2[LX * LY];
+shared uint c1[LX * LY];
+shared float s3[LX * LY];
+
+const float THRES = 5.0;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    uint tid = gl_LocalInvocationIndex;
+    const uint N = LX * LY;
+    float sp = 0.0, mp = 0.0, sn = 0.0, mn = 0.0;
+    uint cp = 0u, cn = 0u;
+    if (g.x < pc.w && g.y < pc.h) {
+        float v = band.v[pc.offset + g.y * pc.w + g.x];
+        if (pc.mode == 0u) {
+            if (v >= THRES) {
+                sp = v; cp = 1u; mp = v;
+            } else if (v < -THRES) {
+                sn = v; cn = 1u; mn = v;
+            }
+        } else if (pc.mode == 1u) {
+            if (v >= THRES) {
+                sp = (v - pc.avgP) * (v - pc.avgP); cp = 1u;
+            } else if (v <= -THRES) {
+                sn = (v - pc.avgN) * (v - pc.avgN); cn = 1u;
+            }
+        } else if (!isnan(v)) {
+            sp = v; cp = 1u;
+        }
+    }
+    s0[tid] = sp; c0[tid] = cp; s1[tid] = mp;
+    s2[tid] = sn; c1[tid] = cn; s3[tid] = mn;
+    barrier();
+    for (uint s = 1u; s < N; s <<= 1u) {
+        if ((tid % (2u * s)) == 0u && tid + s < N) {
+            s0[tid] += s0[tid + s];
+            c0[tid] += c0[tid + s];
+            s1[tid] = max(s1[tid], s1[tid + s]);
+            s2[tid] += s2[tid + s];
+            c1[tid] += c1[tid + s];
+            s3[tid] = min(s3[tid], s3[tid + s]);
+        }
+        barrier();
+    }
+    if (tid == 0u) {
+        uint grp = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+        uint o = (pc.outBase + grp) * 6u;
+        part.v[o + 0u] = s0[0];
+        part.v[o + 1u] = uintBitsToFloat(c0[0]);
+        part.v[o + 2u] = s1[0];
+        part.v[o + 3u] = s2[0];
+        part.v[o + 4u] = uintBitsToFloat(c1[0]);
+        part.v[o + 5u] = s3[0];
+    }
+}

@@ -1,0 +1,58 @@
+#version 450
+
+// gaussianBlur below sigma 0.6 with src != dst: gauss3x3 / gauss3x3mult /
+// gauss3x3div (gauss.cc), including their edge kernels (b0, b1 along the
+// edge) and corners (the source pixel).  mode as in gb_iir.comp.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) buffer Dst { float v[]; } dst;
+layout(std430, set = 0, binding = 2) readonly buffer Div { float v[]; } dv;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint mode;
+    float c0;
+    float c1;
+    float c2;
+    float b0;
+    float b1;
+} pc;
+
+float S(int y, int x) { return src.v[uint(y) * pc.w + uint(x)]; }
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    int x = int(g.x), y = int(g.y);
+    int W = int(pc.w), H = int(pc.h);
+    bool ex = x == 0 || x == W - 1;
+    bool ey = y == 0 || y == H - 1;
+    float t;
+    if (ex && ey) {
+        t = S(y, x);
+    } else if (ey) {
+        t = pc.b1 * (S(y, x - 1) + S(y, x + 1)) + pc.b0 * S(y, x);
+    } else if (ex) {
+        t = pc.b1 * (S(y - 1, x) + S(y + 1, x)) + pc.b0 * S(y, x);
+    } else {
+        t = pc.c2 * (S(y - 1, x - 1) + S(y - 1, x + 1) + S(y + 1, x - 1) + S(y + 1, x + 1)) +
+            pc.c1 * (S(y - 1, x) + S(y, x - 1) + S(y, x + 1) + S(y + 1, x)) +
+            pc.c0 * S(y, x);
+    }
+    uint i = g.y * pc.w + g.x;
+    if (pc.mode == 0u) {
+        dst.v[i] = t;
+    } else if (pc.mode == 1u) {
+        dst.v[i] = max(dv.v[i] / (t > 0.0 ? t : 1.0), 0.0);
+    } else {
+        dst.v[i] = dst.v[i] * t;
+    }
+}

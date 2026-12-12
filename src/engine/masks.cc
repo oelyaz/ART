@@ -32,6 +32,7 @@
 #include "iccstore.h"
 #include "masks.h"
 #include "opthelper.h"
+#include "pipelineprofile.h"
 #include "rescale.h"
 #include "rt_algo.h"
 #include "rt_math.h"
@@ -1066,6 +1067,23 @@ bool ExternalMaskManager::apply_mask(
 
 //-----------------------------------------------------------------------------
 
+bool masksAreTrivial(const std::vector<Mask> &masks, LinkedMaskManager &mmgr,
+                     const Glib::ustring &toolname)
+{
+    for (const auto &m : masks) {
+        if (!m.enabled) {
+            continue;
+        }
+        Mask dflt;
+        dflt.enabled = m.enabled;
+        dflt.name = m.name;
+        if (m != dflt || mmgr.is_needed(toolname, m.name)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool generateMasks(Imagefloat *rgb, const Glib::ustring &toolname,
                    LinkedMaskManager &mmgr, const std::vector<Mask> &masks,
                    int offset_x, int offset_y, int full_width, int full_height,
@@ -1074,6 +1092,7 @@ bool generateMasks(Imagefloat *rgb, const Glib::ustring &toolname,
                    std::vector<array2D<float>> *abmask,
                    ProgressListener *plistener)
 {
+    ART_PROFILE_SCOPE("masks");
     int n = masks.size();
     if (show_mask_idx < 0 || show_mask_idx >= n ||
         !masks[show_mask_idx].enabled) {
@@ -1142,7 +1161,11 @@ bool generateMasks(Imagefloat *rgb, const Glib::ustring &toolname,
         }
         if (Lmask) {
             (*Lmask)[i](W, H, ARRAY2D_CLEAR_DATA);
-            has_lmask = true;
+            // LL only feeds lmask[i]->getVal(intp(ldetail[i], LL, l)), and
+            // with ldetail[i] == 0 that is exactly l
+            if (lmask[i] && ldetail[i] > 0.f) {
+                has_lmask = true;
+            }
         }
     }
 

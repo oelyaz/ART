@@ -135,7 +135,9 @@ struct FirSynthVPC {
 /* cplx_wavelet_level.h's wavelet_level ctor: skip=1 at level 0; for level
  * L>=1, skip = 2^(L-1) when subsamp==1 (the only value any caller in this
  * project's scope passes) and skipcrop==1. */
-int levelSkip(int level)
+/* wavelet_level's tap spacing for subsampling == 1 (cplx_wavelet_level.h):
+ * 2^(level-1) from level 1 on, divided by skipcrop and at least 1. */
+int levelSkip(int level, int skipcrop)
 {
     if (level <= 0) {
         return 1;
@@ -144,7 +146,8 @@ int levelSkip(int level)
     for (int n = 1; n < level; ++n) {
         skip *= 2;
     }
-    return skip;
+    skip /= std::max(skipcrop, 1);
+    return std::max(skip, 1);
 }
 
 bool firAnalysisV(Pass &pass, Buffer &src, int W, int H, int H2, Buffer &lo,
@@ -286,7 +289,7 @@ Pass::Binding waveletBandBinding(Buffer &band, int level, int w, int h,
  * (3*levels dispatches here). */
 bool waveletDecompose(Context &ctx, Pass &pass, BufferPool &pool, Buffer &src,
                      int W, int H, int levels, WaveletBandsGPU &bandsOut,
-                     Buffer *&llOut, int &llW, int &llH)
+                     Buffer *&llOut, int &llW, int &llH, int skipcrop)
 {
     (void)ctx; // every allocation goes through the pool now
     if (levels <= 0) {
@@ -356,7 +359,7 @@ bool waveletDecompose(Context &ctx, Pass &pass, BufferPool &pool, Buffer &src,
     Buffer *cur = ll, *nxt = llAlt;
 
     for (int level = 1; level < levels; ++level) {
-        const int skip = levelSkip(level);
+        const int skip = levelSkip(level, skipcrop);
         if (!haarAnalysisV(pass, *cur, W0, H0, skip, *aLo, *aHi)) {
             return false;
         }
@@ -383,7 +386,7 @@ bool waveletDecompose(Context &ctx, Pass &pass, BufferPool &pool, Buffer &src,
 
 bool waveletReconstruct(Context &ctx, Pass &pass, BufferPool &pool,
                         WaveletBandsGPU &bands, Buffer *ll, int llW, int llH,
-                        Buffer &dstFull, int W, int H)
+                        Buffer &dstFull, int W, int H, int skipcrop)
 {
     (void)ctx;
     const int nlevels = bands.levels;
@@ -408,7 +411,7 @@ bool waveletReconstruct(Context &ctx, Pass &pass, BufferPool &pool,
     Buffer *cur = ll, *nxt = llAlt;
 
     for (int level = nlevels - 1; level >= 1; --level) {
-        const int skip = levelSkip(level);
+        const int skip = levelSkip(level, skipcrop);
         if (!haarSynthesisH(pass,
                             waveletBandBinding(*bands.hi2, level, llW, llH,
                                               false),

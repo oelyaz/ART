@@ -1,0 +1,23 @@
+Version: 324d41d11
+Branch: master
+Commit: 324d41d11
+Commit date: 2026-12-12
+Compiler: cc 14.2.0
+Processor: x86_64
+System: Linux
+Bit depth: 64
+Gtkmm: N/A
+Lensfun: 0.3.4.0
+Exiv2: 0.28.5
+LCMS2: 2.16
+LibRaw: 0.21.4
+OpenColorIO: N/A
+CTL interpreter: N/A
+Vulkan: headers\ 1.x.309,\ shaders\ via\ glslc
+Build type: Release
+Build flags:  -std=c++11 -ffp-contract=off  -Werror=unused-label -fno-math-errno -Wall -Wuninitialized -Wno-deprecated-declarations -Wno-unused-result -fopenmp -Werror=unknown-pragmas -O3 -DNDEBUG -ftree-vectorize
+Link flags:   
+OpenMP support: ON
+Mi-malloc: N/A
+Build OS: Linux
+Build date: 2026-12-12T19:19:01Z

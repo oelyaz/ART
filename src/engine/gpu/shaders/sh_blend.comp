@@ -1,0 +1,39 @@
+#version 450
+
+// buildBlendMask (rt_algo.cc) without autoContrast, before its final blur:
+// amount * calcBlendFactor(local contrast) in the interior, and the border
+// replicated from the nearest interior pixel (clamped to [2, W-3] x [2, H-3]).
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer L { float v[]; } lum;
+layout(std430, set = 0, binding = 1) writeonly buffer B { float v[]; } blend;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    float scale;
+    float threshold;
+    float amount;
+} pc;
+
+float S(int y, int x) { return lum.v[uint(y) * pc.w + uint(x)]; }
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    int x = clamp(int(g.x), 2, int(pc.w) - 3);
+    int y = clamp(int(g.y), 2, int(pc.h) - 3);
+    float a = S(y, x + 1) - S(y, x - 1);
+    float b = S(y + 1, x) - S(y - 1, x);
+    float c = S(y, x + 2) - S(y, x - 2);
+    float d = S(y + 2, x) - S(y - 2, x);
+    float contrast = sqrt(a * a + b * b + c * c + d * d) * pc.scale;
+    float f = 1.0 / (1.0 + exp(16.0 - 16.0 * contrast / pc.threshold));
+    blend.v[g.y * pc.w + g.x] = pc.amount * f;
+}

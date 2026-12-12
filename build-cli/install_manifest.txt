@@ -1,0 +1,700 @@
+/home/oelyaz/Work/ART/build-cli/Release/./AUTHORS.txt
+/home/oelyaz/Work/ART/build-cli/Release/./LICENSE.txt
+/home/oelyaz/Work/ART/build-cli/Release/./AboutThisBuild.txt
+/home/oelyaz/Work/ART/build-cli/Release/./RELEASE_NOTES.txt
+/home/oelyaz/Work/ART/build-cli/Release/./share/man/man1/ART.1
+/home/oelyaz/Work/ART/build-cli/Release/./camconst.json
+/home/oelyaz/Work/ART/build-cli/Release/./ART-cli
+/home/oelyaz/Work/ART/build-cli/Release/./share/applications/ART.desktop
+/home/oelyaz/Work/ART/build-cli/Release/./share/metainfo/us.pixls.art.ART.metainfo.xml
+/home/oelyaz/Work/ART/build-cli/Release/./share/icons/hicolor/16x16/apps/ART.png
+/home/oelyaz/Work/ART/build-cli/Release/./share/icons/hicolor/24x24/apps/ART.png
+/home/oelyaz/Work/ART/build-cli/Release/./share/icons/hicolor/48x48/apps/ART.png
+/home/oelyaz/Work/ART/build-cli/Release/./share/icons/hicolor/128x128/apps/ART.png
+/home/oelyaz/Work/ART/build-cli/Release/./share/icons/hicolor/256x256/apps/ART.png
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Catala
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Deutsch
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Espanol
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Francais
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Italiano
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Japanese
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Korean
+/home/oelyaz/Work/ART/build-cli/Release/./languages/LICENSE
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Magyar
+/home/oelyaz/Work/ART/build-cli/Release/./languages/Nederlands
+/home/oelyaz/Work/ART/build-cli/Release/./languages/README
+/home/oelyaz/Work/ART/build-cli/Release/./languages/default
+/home/oelyaz/Work/ART/build-cli/Release/./sounds/BatchComplete.wav
+/home/oelyaz/Work/ART/build-cli/Release/./sounds/Empty.wav
+/home/oelyaz/Work/ART/build-cli/Release/./sounds/ProcessComplete.wav
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS 20D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS 40D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS 450D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS 550D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS 5D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon EOS-1D Mark III.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon PowerShot G10.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Canon PowerShot G12.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D200.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D3000.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D3100.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D3S.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D700.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Nikon D7000.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Olympus E-P2.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-FZ150.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-FZ35.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-FZ38.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-G1.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-G3.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-GH1.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Panasonic DMC-GH2.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Pentax K200D.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Sony DSLR-A700.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Sony DSLR-A900.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/Sony SLT-A55V.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd14-bl15-crop-matrix-gamma-wp10.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd14-bl15-crop-matrix-gamma-wp11.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd14-bl15-crop-matrix-gamma-wp12.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_cloudy8140-CROP-WP10.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_cloudy8140-CROP-WP11.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_sunny8161-crop-wp10.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_sunny8161-crop-wp11.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_tungsten8130-CROP-WP10.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/input/sd1_merrill_tungsten8130-CROP-WP11.icm
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv2_Medium.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv2_sRGB.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_ACES-AP0.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_DisplayP3.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Large.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Linear_Rec2020.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Linear_Rec709.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Medium.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Rec2020.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_Rec2100_PQ.icc
+/home/oelyaz/Work/ART/build-cli/Release/./iccprofiles/output/RTv4_sRGB.icc
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS 250D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS 5D MARK IV.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS 6D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS 800D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS 90D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS M50.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS M6 MARK II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS R.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS R5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS R6.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS RP.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON EOS-1D X MARK III.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON POWERSHOT G1 X MARK II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/CANON POWERSHOT G5 X MARK II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 100D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 1300D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 20D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 400D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 40D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 450D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 50D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 550D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 5D Mark II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 5D Mark III.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 5D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 600D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 60D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 650D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 6D Mark II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 7D Mark II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS 7D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS D60.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS-1D Mark III.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon EOS-1Ds Mark II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon PowerShot G10.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon PowerShot G12.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon PowerShot G7 X.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon PowerShot S110.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Canon PowerShot S120.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM FinePix F600EXR.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM GFX 100.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM GFX 50R.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-A5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-A7.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-E3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-H1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-PRO3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-Pro2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-S1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-S10.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T10.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T20.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T30.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X-T4.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X100S.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/FUJIFILM X100T.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Fujifilm FinePix S9500.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Fujifilm X-E1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Fujifilm X-E2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/LG Mobile LG-H815.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Leaf Aptus 75.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/MINOLTA DYNAX 7D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON COOLPIX P7800.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D300.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D3300.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D50.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D500.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D5000.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D5300.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D5600.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D600.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D610.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D700.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D7000.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D70s.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D7100.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D7200.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D750.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D7500.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D80.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D800.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D800E.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D810.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON D850.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 50.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 6.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 6_2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 7.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 8.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z 9.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/NIKON Z F.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Nikon D200.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Nikon D3000.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Nikon D3100.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Nikon D3S.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Nikon D5100.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/OLYMPUS E-510.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/OLYMPUS E-M1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/OLYMPUS E-M10.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/OLYMPUS E-M1MarkII.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/OLYMPUS E-M5MARKII.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Olympus E-1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Olympus E-520.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Olympus E-M5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Olympus E-P2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Olympus XZ-1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PANASONIC DC-S5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PANASONIC DC-S5M2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PANASONIC DMC-LX100.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PENTAX K-5 II.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PENTAX K-5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PENTAX K-50.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/PENTAX K10D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DC-G9.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DC-GX9.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DC-S1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DC-TZ91.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-FZ1000.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-FZ150.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-FZ35.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-FZ38.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-G1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-G3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-G5.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-GH1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-GH2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-GX7.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Panasonic DMC-GX85.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Pentax K-r.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Pentax K200D.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/RICOH GR III.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/RICOH PENTAX K-1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/RICOH PENTAX K-3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY DSC-RX100M6.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY DSLR-A580.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-6000.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-6300.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-6400.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-6500.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-6600.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7C.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7M2.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7M3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7M4.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7RM3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7RM4.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-7SM3.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY ILCE-9.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/SONY SLT-A99V.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Sony DSLR-A700.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Sony DSLR-A900.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Sony NEX-5N.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/Sony SLT-A55V.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/YI TECHNOLOGY M1.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/camera_model_aliases.json
+/home/oelyaz/Work/ART/build-cli/Release/./dcpprofiles/samsung SM-G930V.dcp
+/home/oelyaz/Work/ART/build-cli/Release/./cammatrices.json
+/home/oelyaz/Work/ART/build-cli/Release/./dcraw.json
+/home/oelyaz/Work/ART/build-cli/Release/./rt.json
+/home/oelyaz/Work/ART/build-cli/Release/./wbpresets.json
+/home/oelyaz/Work/ART/build-cli/Release/./options
+/home/oelyaz/Work/ART/build-cli/Release/./dynamicprofile.cfg
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Auto-Matched Curve.arp
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Noise Reduction High.arp
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Noise Reduction Low.arp
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Sharpening.arp
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Simple Film Curve.arp
+/home/oelyaz/Work/ART/build-cli/Release/./profiles/Standard Film Curve.arp
+/home/oelyaz/Work/ART/build-cli/Release/./themes/Default-GTK3-_19.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/RawTherapee-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/RawTherapee-GTK3-_19-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaBlue - Bright-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaBlue - Dark-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaBlue-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaBlue-GTK3-_19-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaGrey - Average Surround-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaGrey - Bright-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaGrey - Dark-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/TooWaGrey-GTK3-20_-DEPRECATED.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/_ART.css
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-checked-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-checked.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-inconsistent-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-inconsistent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-unchecked-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/checkbox-unchecked.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-checked-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-checked.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-inconsistent-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-inconsistent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-unchecked-disabled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/svg/twb/radio-unchecked.svg
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-checked-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-checked.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-inconsistent-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-inconsistent.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-unchecked-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/checkbox-unchecked.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-checked-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-checked.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-inconsistent-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-inconsistent.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-unchecked-disabled.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/images/twb/radio-unchecked.png
+/home/oelyaz/Work/ART/build-cli/Release/./themes/system.iconset
+/home/oelyaz/Work/ART/build-cli/Release/./images/add-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/aperture.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-draw-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-draw.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-gradient-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-intersect.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-polygon-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/area-shape-subtract.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-down-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-left-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-pointer.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-right-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-up-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow-updown.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow2-left.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/arrow2-right.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/atom.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/az-sort.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/bayer.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/beforeafter.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/bidirectional-arrow-horizontal-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/bidirectional-arrow-horizontal-prelight.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/bidirectional-arrow-vertical-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/bidirectional-arrow-vertical-prelight.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/box.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/brush.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/cancel-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/cancel.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-black-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-blue-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-blue-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-blue-yellow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-bluecyan-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-bluepurple-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-cyan-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-cyan-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-darkgray-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-dot-big.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-darkgray-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-gray-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-purple-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-empty-yellow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-gray-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-gray-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-gray-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-gray-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-green-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-green-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-greencyan-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-greenyellow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-magenta-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-orange-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-purple-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-red-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-red-cyan-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-red-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-redpurple-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-white-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-yellow-blue-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/circle-yellow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-circles.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-add-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-bars.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-hide.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/color-picker.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/contrastmask-off.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/contrastmask-on.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/copy-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/copy.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crop-auto-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crop-auto.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crop-point-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crop-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crop.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crossed-arrows-in.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crossed-arrows-out.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crosshair-adjust.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crosshair-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crosshair-node-curve.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/crosshair-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-catmullrom-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-catmullrom.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-controlpoints-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-controlpoints.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-flat-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-flat.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-linear-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-linear.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-nurbs-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-nurbs.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-parametric-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-parametric.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-spline-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/curve-spline.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/detail.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/device-floppy.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/device-hdd.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/device-network.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/device-optical.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/device-usb.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-auto-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-auto.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-barrel-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-barrel.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-pincushion-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/distortion-pincushion.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/drawn-mask-add-bounded.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/edit-point.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/edit-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/edit.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/empty.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/env-bright.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/env-dark.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/env-dim.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/env-verybright.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/equilizer-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/equilizer-wide.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/expander-closed-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/expander-open-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/exposure.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/false-colors-off.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/false-colors.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/fast-export-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filetype-hdr.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filetype-ps.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filter-clear.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filter-original.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filter-original2.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/filter.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/flip-horizontal.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/flip-vertical.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/focusscreen-off.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/focusscreen-on.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-desktop-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-desktop.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-home-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-home.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-recent-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-recent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-closed.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-open-recent-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-open-recent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-open-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-open.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/folder-recurse-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/fullscreen-enter.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/fullscreen-leave.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut-hist.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut-plus.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut-softproof.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut-warning-monitor.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut-warning.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gamut_srgb_prophoto_xy.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gears-pause.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gears-play.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gears-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/gears.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/goto-end-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/goto-start-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/grid.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/hand-closed-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/hand-open-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/hand-open.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/hidpi.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-bar-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-bar-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-bayer-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-bayer-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-blue-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-blue-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-ellipsis-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-gold-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-gold-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-green-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-green-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-mode-linear-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-mode-logx-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-mode-logxy-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-red-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-red-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-silver-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-silver-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-histogram-raw-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-histogram-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-parade-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-vectorscope-hc-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-vectorscope-hs-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram-type-waveform-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/histogram.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/hourglass.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/info-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/info.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/intent-absolute.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/intent-perceptual.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/intent-relative.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/intent-saturation.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/light_pipeline_off.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/light_pipeline_on.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/local-edit.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-1to1-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-1to1.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-crop.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-fit.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-minus-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-minus.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-plus-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier-plus.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/magnifier.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/metadata.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/node-move-nw-se-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/node-move-sw-ne-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/node-move-x-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/node-move-xy-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/node-move-y-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/one-to-one-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/ornament1.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/padlock-locked-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/padlock-unlocked-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/palette-brush.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/panel-to-bottom.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/panel-to-left.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/panel-to-right.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/panel-to-top.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/paste.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/pen-ocra-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-aspect-horizontal-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-aspect-vertical-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-horizontal-left-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-horizontal-left.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-horizontal-right-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-horizontal-right.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-horizontal-vertical.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-shear-left-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-shear-right-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-vertical-bottom-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-vertical-bottom.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-vertical-top-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/perspective-vertical-top.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/power-inconsistent-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/power-off-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/power-on-small-faded.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/power-on-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/preferences.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/profile-append.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/profile-filled.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/profile-partial.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/raw-clip-curve.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/raw-film-curve.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/raw-linear-curve.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/raw-shadow-curve.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/redo-all.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/redo-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/redo.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/refresh-red-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/refresh-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/refresh.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/remove-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/remove.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-aroundnode-hicontrast.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-aroundnode.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-left-90.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-left-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-left.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-right-90.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-right-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-right.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-straighten-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rotate-straighten.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/rt-logo.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/save-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/save.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/saved-no-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/saved-yes-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/splash.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-active-target.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-active.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-normal-target.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-normal.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-prelight-target.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/spot-prelight.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-black-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-black-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-blue-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-blue-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-gray-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-gray-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-green-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-green-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-luminosity-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-luminosity-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-red-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-red-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-theme-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-theme-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-white-off-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/square-toggle-white-on-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-gold-hollow-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-gold-hollow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-gold-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-gold-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-hollow-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-hollow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/star.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/template-16.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/template-24.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/template-narrow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-green-hollow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-green-hollow.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-green-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-green.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-hollow-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/tick.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/transform.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-delete.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-empty-show.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-empty.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-full-show.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-full.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-hide-deleted.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-remove-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-remove.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/trash-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/undo-all.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/undo-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/undo.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/volume-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wand.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/warning-highlights.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/warning-shadows.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/warning-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/warning.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wavelets.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-auto-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-auto.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-camera-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-camera.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-cloudy-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-cloudy.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-custom-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-custom.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-custom2-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-flash-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-flash.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-fluorescent-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-fluorescent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-lamp-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-lamp.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-led-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-led.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-shade-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-shade.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-sun-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-sun.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-tungsten-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-tungsten.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-water-small.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/wb-water.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/window-add.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-1024.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-128.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-16.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-24.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-256.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-32.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-48.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-512.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo-64.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/empty.png
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART-logo.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/ART.ico
+/home/oelyaz/Work/ART/build-cli/Release/./images/Spinning_top.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/index.theme
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/document-open-recent-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/document-open-recent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-documents-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-documents.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-download-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-download.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-music-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-music.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-open-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-open.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-pictures-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-pictures.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-publicshare-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-publicshare.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-recent.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-templates-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-templates.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-videos-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder-videos.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/folder.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/inode-directory-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/inode-directory.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/user-desktop-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/user-desktop.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/user-home-symbolic.svg
+/home/oelyaz/Work/ART/build-cli/Release/./images/icons/ART-folders/scalable/places/user-home.svg
+/home/oelyaz/Work/ART/build-cli/Release/./luts/sigmoid.ctl

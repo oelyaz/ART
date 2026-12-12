@@ -1,0 +1,53 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Lab L (Imagefloat::setMode(LAB) scale) of the resident image, into a
+// packed W x H plane (put == 0); or the reverse (put == 1): replace L with
+// blend * Lnew + (1 - blend) * Lold, keep a and b, and leave the pixel in LAB
+// mode.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) buffer Lp { float v[]; } lp;
+layout(std430, set = 0, binding = 2) readonly buffer Blend { float v[]; } blend;
+
+layout(push_constant) uniform PC {
+    vec4 ws0;
+    vec4 ws1;
+    vec4 ws2;
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    uint put;
+    uint has_blend;
+} pc;
+
+#include "include/st_pixel.glsl"
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    uint p = g.y * pc.w + g.x;
+    vec3 px = vec3(img.v[s], img.v[pc.plane + s], img.v[2u * pc.plane + s]);
+    vec3 lab = st_lab_of_pixel(px, pc.mode, pc.ws0.xyz, pc.ws1.xyz, pc.ws2.xyz);
+    if (pc.put == 0u) {
+        lp.v[p] = lab.x;
+        return;
+    }
+    float L = lp.v[p];
+    if (pc.has_blend != 0u) {
+        L = blend.v[p] * (L - lab.x) + lab.x;
+    }
+    img.v[s] = lab.y;
+    img.v[pc.plane + s] = L;
+    img.v[2u * pc.plane + s] = lab.z;
+}

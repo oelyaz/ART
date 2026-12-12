@@ -1,0 +1,65 @@
+#version 450
+
+// Second stage of lc_stats1: one workgroup per band folds that band's
+// `groups` partials into six values (same layout; counts as uint bits).
+
+layout(local_size_x_id = 0) in;
+layout(constant_id = 0) const uint LX = 256;
+
+layout(std430, set = 0, binding = 0) readonly buffer Part { float v[]; } part;
+layout(std430, set = 0, binding = 1) writeonly buffer Res { float v[]; } res;
+
+layout(push_constant) uniform PC {
+    uint groups;    // partials per band
+    uint bands;
+} pc;
+
+shared float s0[LX];
+shared uint c0[LX];
+shared float s1[LX];
+shared float s2[LX];
+shared uint c1[LX];
+shared float s3[LX];
+
+void main()
+{
+    uint tid = gl_LocalInvocationID.x;
+    uint b = gl_WorkGroupID.x;
+    if (b >= pc.bands) {
+        return;
+    }
+    float sp = 0.0, mp = 0.0, sn = 0.0, mn = 0.0;
+    uint cp = 0u, cn = 0u;
+    for (uint i = tid; i < pc.groups; i += LX) {
+        uint o = (b * pc.groups + i) * 6u;
+        sp += part.v[o + 0u];
+        cp += floatBitsToUint(part.v[o + 1u]);
+        mp = max(mp, part.v[o + 2u]);
+        sn += part.v[o + 3u];
+        cn += floatBitsToUint(part.v[o + 4u]);
+        mn = min(mn, part.v[o + 5u]);
+    }
+    s0[tid] = sp; c0[tid] = cp; s1[tid] = mp;
+    s2[tid] = sn; c1[tid] = cn; s3[tid] = mn;
+    barrier();
+    for (uint s = 1u; s < LX; s <<= 1u) {
+        if ((tid % (2u * s)) == 0u && tid + s < LX) {
+            s0[tid] += s0[tid + s];
+            c0[tid] += c0[tid + s];
+            s1[tid] = max(s1[tid], s1[tid + s]);
+            s2[tid] += s2[tid + s];
+            c1[tid] += c1[tid + s];
+            s3[tid] = min(s3[tid], s3[tid + s]);
+        }
+        barrier();
+    }
+    if (tid == 0u) {
+        uint o = b * 6u;
+        res.v[o + 0u] = s0[0];
+        res.v[o + 1u] = uintBitsToFloat(c0[0]);
+        res.v[o + 2u] = s1[0];
+        res.v[o + 3u] = s2[0];
+        res.v[o + 4u] = uintBitsToFloat(c1[0]);
+        res.v[o + 5u] = s3[0];
+    }
+}

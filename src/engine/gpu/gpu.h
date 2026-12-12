@@ -82,15 +82,11 @@ std::string description();
 
 bool opEnabled(const char *op);
 
-/* True when `op` (an ImProcFunctions::apply stage-tool name) has a full GPU
- * implementation usable right now; the apply() funnel uses this to decide
- * whether to force a CPU sync before running the tool. Conservative by
- * construction: unknown/partially-ported names return false.
- *
- * No tool currently qualifies -- the GPU work that survives is all *inside*
- * a tool, which uploads at entry and syncs back before it returns. This is
- * the extension point for a tool that one day runs end to end on the device;
- * see doc/gpu_pipeline.md §3. */
+/* True when `op` (an ImProcFunctions::apply stage-tool name) syncs its own
+ * image: it either runs on the device and leaves the image there, or calls
+ * syncCpuForWrite() before its CPU code.  The apply() funnel skips its forced
+ * CPU sync for these tools.  Unknown names return false; see
+ * doc/gpu_pipeline.md §3c. */
 bool hasFullGPUStage(const char *op);
 
 /* Cumulative time inside Pass::submitAndWait(), across every Pass on every

@@ -1,0 +1,68 @@
+#version 450
+
+// local_contrast_wavelets (iplocalcontrast.cc), the per-level curve applied
+// to one W x H detail band.  The curve is WavOpacityCurveWL's 501-entry LUT,
+// looked up as LUTf does with a float index (clipped at both ends).
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Band { float v[]; } band;
+layout(std430, set = 0, binding = 1) readonly buffer Curve { float v[]; } curve;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint offset;
+    uint has_curve;
+    float mean;
+    float meansig;   // mean + sigma
+    float logmax;
+    float rap;
+    float asig;
+    float bsig;
+    float amean;
+} pc;
+
+float lut(float index)
+{
+    const uint n = 501u;
+    if (index < 0.0 || isnan(index)) {
+        return curve.v[0];
+    }
+    if (index > float(n - 2u)) {
+        return curve.v[n - 1u];
+    }
+    uint idx = uint(index);
+    float diff = index - float(idx);
+    float p1 = curve.v[idx];
+    return p1 + (curve.v[idx + 1u] - p1) * diff;
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = pc.offset + g.y * pc.w + g.x;
+    float val = band.v[i];
+    if (isnan(val)) {
+        return;
+    }
+    float a = abs(val);
+    float absciss;
+    if (a >= pc.meansig) {
+        absciss = exp((log(a) - pc.logmax) * pc.rap);
+    } else if (a >= pc.mean) {
+        absciss = pc.asig * a + pc.bsig;
+    } else {
+        absciss = pc.amean * a;
+    }
+    float kc = (pc.has_curve != 0u ? lut(absciss * 500.0) : 0.0) - 0.5;
+    float reduceeffect = kc <= 0.0 ? 1.0 : 1.5;
+    float kinterm = 1.0 + reduceeffect * kc;
+    kinterm = kinterm <= 0.0 ? 0.01 : kinterm;
+    band.v[i] = val * kinterm;
+}

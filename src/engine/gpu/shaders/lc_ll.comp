@@ -1,0 +1,41 @@
+#version 450
+
+// local_contrast_wavelets (iplocalcontrast.cc), the contrast step on the
+// coarsest low-pass plane.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer LL { float v[]; } ll;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    float ave;
+    float ah;
+    float bh;
+    float al;
+    float bl;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = g.y * pc.w + g.x;
+    float v = ll.v[i];
+    if (v < 32768.0) {
+        float prov = v;
+        if (v > pc.ave) {
+            float kh = pc.ah * (v / 327.68) + pc.bh;
+            v = pc.ave + kh * (v - pc.ave);
+        } else {
+            float kl = pc.al * (v / 327.68) + pc.bl;
+            v = pc.ave - kl * (pc.ave - v);
+        }
+        ll.v[i] = prov + (v - prov);
+    }
+}

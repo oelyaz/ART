@@ -167,8 +167,10 @@ public:
                        const ProcParams &params, LUTu &vhist16);
 
     void labAdjustments(Imagefloat *rgb);
+    /* gpu_ok: the caller is the apply() funnel with "sharpening" listed in
+     * gpu::hasFullGPUStage(), so the result may stay on the device. */
     bool doSharpening(Imagefloat *rgb, const SharpeningParams &sharpenParam,
-                      bool showMask);
+                      bool showMask, bool gpu_ok = false);
     bool sharpening(Imagefloat *img);
     bool prsharpening(Imagefloat *img);
     void transform(Imagefloat *original, Imagefloat *transformed, int cx,

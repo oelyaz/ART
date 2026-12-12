@@ -323,11 +323,14 @@ Pass::Binding waveletBandBinding(Buffer &band, int level, int w, int h,
  * several calls -- across the three colour channels of one image, say. */
 bool waveletDecompose(Context &ctx, Pass &pass, BufferPool &pool, Buffer &src,
                      int W, int H, int levels, WaveletBandsGPU &bandsOut,
-                     Buffer *&llOut, int &llW, int &llH);
+                     Buffer *&llOut, int &llW, int &llH, int skipcrop = 1);
 
+/* skipcrop is wavelet_decomposition's: the tap spacing of levels >= 1 is
+ * divided by it, as the CPU does for a preview at reduced scale.  Pass the
+ * same value to both calls. */
 bool waveletReconstruct(Context &ctx, Pass &pass, BufferPool &pool,
                         WaveletBandsGPU &bands, Buffer *ll, int llW, int llH,
-                        Buffer &dstFull, int W, int H);
+                        Buffer &dstFull, int W, int H, int skipcrop = 1);
 
 /* Median absolute deviation of every subband of `bands`, bit-identical to
  * MadRgb (ipdenoise.cc:89) -- same 65536 integer bins, same cumulative

@@ -1,0 +1,52 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Minimum and maximum of a packed W x H plane, NaN ignored.  out[0] and
+// out[1] must be filled with 0xFFFFFFFF and 0 first; they hold the results in
+// the order-preserving encoding of include/st_ordered.glsl.
+
+#include "st_ordered.glsl"
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) buffer Out { uint v[]; } res;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+} pc;
+
+shared uint smin[LX * LY];
+shared uint smax[LX * LY];
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    uint tid = gl_LocalInvocationIndex;
+    const uint N = LX * LY;
+    uint mn = 0xFFFFFFFFu, mx = 0u;
+    if (g.x < pc.w && g.y < pc.h) {
+        float v = src.v[g.y * pc.w + g.x];
+        if (!isnan(v)) {
+            mn = st_to_ordered(v);
+            mx = mn;
+        }
+    }
+    smin[tid] = mn;
+    smax[tid] = mx;
+    barrier();
+    for (uint s = 1u; s < N; s <<= 1u) {
+        if ((tid % (2u * s)) == 0u && tid + s < N) {
+            smin[tid] = min(smin[tid], smin[tid + s]);
+            smax[tid] = max(smax[tid], smax[tid + s]);
+        }
+        barrier();
+    }
+    if (tid == 0u) {
+        atomicMin(res.v[0], smin[0]);
+        atomicMax(res.v[1], smax[0]);
+    }
+}

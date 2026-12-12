@@ -1,0 +1,196 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// NeutralToneCurve::BatchApply (curves.cc) on the resident image, without a
+// base curve.  Input in RGB or YUV mode, output in RGB mode.
+//
+// The curve is the ToneCurve LUT (65536 entries, LUTf float lookup with both
+// ends clipped), followed by ext_n samples of the curve itself over
+// [1, 1 + ext_n / ext_scale), which stand in for setLutVal's direct
+// evaluation above 65535.  PQ and its inverse use the closed forms where the
+// CPU interpolates a table inside [0, 1].
+//
+// mats holds four row-major 3x3 matrices: ws, iws, to_out, to_work.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Lut { float v[]; } lut;
+layout(std430, set = 0, binding = 2) readonly buffer Mats { float v[]; } m;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    float whitept;     // ToneCurve::whitept, 65535 scale
+    float whitecoeff;
+    float rhue;
+    float bhue;
+    float yhue;
+    float rrange;
+    float brange;
+    float yrange;
+    uint ext_n;
+    float ext_scale;   // samples per unit above 1
+} pc;
+
+const uint WS = 0u, IWS = 9u, TO_OUT = 18u, TO_WORK = 27u;
+const float PI_180 = 3.14159265358979323846 / 180.0;
+
+#include "jzazbz.glsl"
+
+vec3 row(uint o, uint i)
+{
+    return vec3(m.v[o + 3u * i], m.v[o + 3u * i + 1u], m.v[o + 3u * i + 2u]);
+}
+
+vec3 mul(uint o, vec3 v)
+{
+    return vec3(m.v[o + 0u] * v.x + m.v[o + 1u] * v.y + m.v[o + 2u] * v.z,
+                m.v[o + 3u] * v.x + m.v[o + 4u] * v.y + m.v[o + 5u] * v.z,
+                m.v[o + 6u] * v.x + m.v[o + 7u] * v.y + m.v[o + 8u] * v.z);
+}
+
+// filmlike_clip_rgb_tone (color.cc) on the components a >= b >= c
+void clip_tone(inout float a, inout float b, inout float c, float L)
+{
+    float a_ = a > L ? L : a;
+    float c_ = c > L ? L : c;
+    float b_ = c_ + ((a_ - c_) * (b - c) / (a - c));
+    a = a_;
+    b = b_;
+    c = c_;
+}
+
+// Color::filmlike_clip
+void filmlike_clip(inout float r, inout float g, inout float b, float L)
+{
+    if (r >= g) {
+        if (g > b) {
+            clip_tone(r, g, b, L);
+        } else if (b > r) {
+            clip_tone(b, r, g, L);
+        } else if (b > g) {
+            clip_tone(r, b, g, L);
+        } else {
+            r = r > L ? L : r;
+            g = g > L ? L : g;
+            b = g;
+        }
+    } else {
+        if (r >= b) {
+            clip_tone(g, r, b, L);
+        } else if (b > g) {
+            clip_tone(b, g, r, L);
+        } else {
+            clip_tone(g, b, r, L);
+        }
+    }
+}
+
+// curves::setLutVal
+float curve(float val)
+{
+    if (val <= 65535.0) {
+        float idx = max(val, 0.0);
+        if (idx > 65534.0) {
+            return lut.v[65535];
+        }
+        uint i = uint(idx);
+        float p1 = lut.v[i];
+        return p1 + (lut.v[i + 1u] - p1) * (idx - float(i));
+    }
+    float pos = (val / 65535.0 - 1.0) * pc.ext_scale;
+    uint last = pc.ext_n - 1u;
+    if (pos >= float(last)) {
+        return lut.v[65536u + last];
+    }
+    uint i = uint(pos);
+    float p1 = lut.v[65536u + i];
+    return p1 + (lut.v[65536u + i + 1u] - p1) * (pos - float(i));
+}
+
+float gauss(float x, float b, float c)
+{
+    return exp(-((x - b) * (x - b)) / (2.0 * c * c));
+}
+
+float compr(float x, float th, float s)
+{
+    return s * sqrt(x - th + s * s / 4.0) - s * sqrt(s * s / 4.0) + th;
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    vec3 p = vec3(img.v[s], img.v[pc.plane + s], img.v[2u * pc.plane + s]);
+    if (pc.mode == 1) {
+        float Y = p.y, u = p.z, v = p.x;
+        float b = Y - u;
+        float r = v + Y;
+        float gg = (Y - r * m.v[WS + 3u] - b * m.v[WS + 5u]) / m.v[WS + 4u];
+        p = vec3(r, gg, b);
+    }
+
+    vec3 rgb = max(p / 65535.0, vec3(0.0));
+    vec3 ws0 = row(WS, 0u), ws1 = row(WS, 1u), ws2 = row(WS, 2u);
+    vec3 jch = rgb2jzczhz(rgb, ws0, ws1, ws2);
+    float ilum = jch.x;
+    float hue = jch.z;
+
+    // gamut compression
+    float iY = (rgb.x + rgb.y + rgb.z) / 3.0;
+    rgb = mul(TO_OUT, rgb);
+    float ac = max(rgb.x, max(rgb.y, rgb.z));
+    float aac = abs(ac);
+    vec3 d = vec3(0.0);
+    if (ac != 0.0) {
+        d = (vec3(ac) - rgb) / aac;
+    }
+    const vec3 dl = vec3(1.1, 1.2, 1.5);
+    const vec3 th = vec3(0.85, 0.75, 0.95);
+    vec3 sc = (vec3(1.0) - th) / sqrt(dl - vec3(1.0));
+    vec3 cd;
+    cd.x = d.x < th.x ? d.x : compr(d.x, th.x, sc.x);
+    cd.y = d.y < th.y ? d.y : compr(d.y, th.y, sc.y);
+    cd.z = d.z < th.z ? d.z : compr(d.z, th.z, sc.z);
+    rgb = vec3(ac) - cd * aac;
+    rgb = mul(TO_WORK, rgb);
+
+    float oY = (rgb.x + rgb.y + rgb.z) / 3.0;
+    if (oY > 0.0) {
+        rgb *= iY / oY;
+        filmlike_clip(rgb.x, rgb.y, rgb.z, pc.whitept);
+    }
+
+    rgb.x = curve(rgb.x * 65535.0) / 65535.0;
+    rgb.y = curve(rgb.y * 65535.0) / 65535.0;
+    rgb.z = curve(rgb.z * 65535.0) / 65535.0;
+
+    jch = rgb2jzczhz(rgb, ws0, ws1, ws2);
+
+    float hue_shift = 15.0 * PI_180 * gauss(hue, pc.rhue, pc.rrange);
+    hue_shift += -5.0 * PI_180 * gauss(hue, pc.bhue, pc.brange);
+    hue_shift *= clamp((rgb.x + rgb.y + rgb.z) / (3.0 * pc.whitecoeff), 0.0, 1.0);
+    hue += hue_shift;
+
+    float sat = jch.y;
+    float olum = jch.x;
+    float ccf = ilum > 1e-5 ? (1.0 - (clamp((olum / ilum) - 1.0, 0.0, 1.0) * 0.2)) : 1.0;
+    ccf = clamp(ccf + 0.5 * gauss(hue, pc.yhue, pc.yrange), 0.0, 1.0);
+    sat *= ccf;
+
+    rgb = jzczhz2rgb(jch.x, sat, hue, row(IWS, 0u), row(IWS, 1u), row(IWS, 2u));
+
+    img.v[s] = clamp(rgb.x * 65535.0, 0.0, pc.whitept);
+    img.v[pc.plane + s] = clamp(rgb.y * 65535.0, 0.0, pc.whitept);
+    img.v[2u * pc.plane + s] = clamp(rgb.z * 65535.0, 0.0, pc.whitept);
+}

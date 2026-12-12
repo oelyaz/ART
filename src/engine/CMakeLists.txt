@@ -246,6 +246,7 @@ if(VULKAN_FOUND)
         gpu/vk_pipeline.cc
         gpu/vk_pass.cc
         gpu/ops.cc
+        gpu/stage.cc
         )
 
     # ---- GLSL -> SPIR-V -------------------------------------------------

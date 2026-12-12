@@ -1,0 +1,57 @@
+#version 450
+
+// Replace the luminance of the resident image, keeping U and V, and leave the
+// pixel in YUV mode (g = Y, b = U = Y - B, r = V = R - Y), as
+// Imagefloat::setMode(YUV) followed by a write of the g plane would.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Y { float v[]; } yIn;
+layout(std430, set = 0, binding = 2) readonly buffer Blend { float v[]; } blend;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;       // 0 = RGB, 1 = YUV
+    float scale;    // yIn is Y * scale
+    int has_blend;
+    float ws0;
+    float ws1;
+    float ws2;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    uint p = g.y * pc.w + g.x;
+    float r = img.v[s];
+    float gg = img.v[pc.plane + s];
+    float b = img.v[2u * pc.plane + s];
+    float y, u, v;
+    if (pc.mode == 0) {
+        y = r * pc.ws0 + gg * pc.ws1 + b * pc.ws2;
+        u = y - b;
+        v = r - y;
+    } else {
+        y = gg;
+        u = b;
+        v = r;
+    }
+    float ny = yIn.v[p] / pc.scale;
+    if (pc.has_blend != 0) {
+        float a = blend.v[p];
+        ny = a * (ny - y) + y;
+    }
+    img.v[s] = v;
+    img.v[pc.plane + s] = ny;
+    img.v[2u * pc.plane + s] = u;
+}

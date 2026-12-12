@@ -1,0 +1,37 @@
+#version 450
+
+// gaussianBlur below sigma 0.6 with src == dst: one pass of
+// gaussHorizontal3 (vertical == 0) or gaussVertical3 (gauss.cc), the first
+// and last sample of each line copied through.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) writeonly buffer Dst { float v[]; } dst;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint vertical;
+    float c0;
+    float c1;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = g.y * pc.w + g.x;
+    uint k = pc.vertical != 0u ? g.y : g.x;
+    uint n = pc.vertical != 0u ? pc.h : pc.w;
+    uint step = pc.vertical != 0u ? pc.w : 1u;
+    if (k == 0u || k == n - 1u) {
+        dst.v[i] = src.v[i];
+    } else {
+        dst.v[i] = pc.c1 * (src.v[i - step] + src.v[i + step]) + pc.c0 * src.v[i];
+    }
+}

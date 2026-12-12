@@ -33,6 +33,7 @@
 #include "coord.h"
 #include "rt_algo.h"
 #include "stdimagesource.h"
+#include "gpu/stage.h"
 #include <sstream>
 
 namespace art { namespace engine {
@@ -732,11 +733,162 @@ void rl_deconvolution_psf(float **luminance, float **blend, int W, int H,
     }
 }
 
+#ifdef ART_USE_VULKAN
+
+struct ShBlendPC {
+    unsigned int w, h;
+    float scale, threshold, amount;
+};
+
+struct ImpulsePC {
+    unsigned int w, h;
+    float impthrDiv24;
+};
+
+struct RlStepPC {
+    unsigned int w, h, step;
+    float amount;
+};
+
+struct LRatioPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    float ws0, ws1, ws2;
+};
+
+bool rl_step(gpu::StageRun &run, gpu::Buffer &L, gpu::Buffer &tmpI,
+             gpu::Buffer &out, gpu::Buffer &blend, gpu::Buffer &imp,
+             unsigned int step, float amount)
+{
+    const int W = run.width();
+    const int H = run.height();
+    RlStepPC pc{unsigned(W), unsigned(H), step, amount};
+    std::vector<gpu::Pass::Binding> b{
+        gpu::Pass::Binding(&L, true), gpu::Pass::Binding(&tmpI, true),
+        gpu::Pass::Binding(&out, true), gpu::Pass::Binding(&blend, false),
+        gpu::Pass::Binding(&imp, false)};
+    gpu::Pass *p = run.reserve(1);
+    return p && p->dispatch2D("rl_step", b, &pc, sizeof(pc), W, H);
+}
+
+/* doSharpening() for the "rld" method on the device: the blend mask,
+ * markImpulse and deconvsharpening, each as the CPU computes it.  Corner
+ * boost is left to the CPU. */
+bool sharpening_gpu(Imagefloat *rgb, const SharpeningParams &sp, double scale,
+                    gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    if (sp.method != "rld" || sp.deconvCornerBoost / scale > 0.01f) {
+        return false;
+    }
+    gpu::StageRun run(rgb, ctx, pool, "sharpening");
+    if (!run.ok() || !gpu::rgbOrYuv(rgb->mode())) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const Imagefloat::Mode mode = rgb->mode();
+
+    gpu::Buffer *Y = run.plane();
+    gpu::Buffer *blend = run.plane();
+    gpu::Buffer *imp = run.plane();
+    gpu::Buffer *L = run.plane();
+    if (!Y || !blend || !imp || !L) {
+        return false;
+    }
+    gpu::Pass *p = run.reserve(1);
+    if (!p || !gpu::extractLuminance(*p, run, mode, *Y, 1.f)) {
+        return false;
+    }
+
+    // buildBlendMask(Y, blend, W, H, contrast, 1.f, false, 2.f / s_scale)
+    const float s_scale = std::sqrt(scale);
+    const float contrast = pow_F(sp.contrast / 100.f, 1.2f) * s_scale;
+    if (contrast == 0.f) {
+        const float one = 1.f;
+        unsigned int bits;
+        std::memcpy(&bits, &one, sizeof(bits));
+        p = run.reserve(1);
+        if (!p || !p->fillBuffer(*blend, bits)) {
+            return false;
+        }
+    } else {
+        ShBlendPC pc{unsigned(W), unsigned(H), 0.0625f / 327.68f, contrast,
+                     1.f};
+        std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(Y, false),
+                                          gpu::Pass::Binding(blend, true)};
+        p = run.reserve(1);
+        if (!p || !p->dispatch2D("sh_blend", b, &pc, sizeof(pc), W, H) ||
+            !gpu::gaussianBlur(run, *blend, *blend, W, H, 2.f / s_scale)) {
+            return false;
+        }
+    }
+
+    // markImpulse(W, H, Y, impulse, 2.f)
+    {
+        gpu::PoolScope scope(run.pool());
+        gpu::Buffer *lpf = run.plane();
+        if (!lpf || !gpu::gaussianBlur(run, *Y, *lpf, W, H, 2.0)) {
+            return false;
+        }
+        ImpulsePC pc{unsigned(W), unsigned(H), 3.5f / 24.f};
+        std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(Y, false),
+                                          gpu::Pass::Binding(lpf, false),
+                                          gpu::Pass::Binding(imp, true)};
+        p = run.reserve(1);
+        if (!p || !p->dispatch2D("sh_impulse", b, &pc, sizeof(pc), W, H)) {
+            return false;
+        }
+    }
+
+    // deconvsharpening(YY, blend, impulse, W, H, sigma, amount)
+    p = run.reserve(1);
+    if (!p || !p->copyBuffer(*Y, *L, 0, 0, size_t(W) * H * sizeof(float))) {
+        return false;
+    }
+    const double sigma = sp.deconvradius / scale;
+    const float amount = sp.deconvamount / 100.f;
+    if (amount > 0 && sigma >= 0.2f) {
+        gpu::Buffer *tmpI = run.plane();
+        gpu::Buffer *tmp = run.plane();
+        gpu::Buffer *out = run.plane();
+        if (!tmpI || !tmp || !out ||
+            !rl_step(run, *L, *tmpI, *out, *blend, *imp, 0, amount)) {
+            return false;
+        }
+        constexpr int maxiter = 20;
+        for (int k = 0; k < maxiter; ++k) {
+            if (!gpu::gaussianBlur(run, *tmpI, *tmp, W, H, sigma,
+                                   gpu::BlurMode::DIV, L) ||
+                !gpu::gaussianBlur(run, *tmp, *tmpI, W, H, sigma,
+                                   gpu::BlurMode::MULT) ||
+                !rl_step(run, *L, *tmpI, *out, *blend, *imp, 1, amount)) {
+                return false;
+            }
+        }
+        if (!rl_step(run, *L, *tmpI, *out, *blend, *imp, 2, amount)) {
+            return false;
+        }
+    }
+
+    // multiply(rgb, YY, Y)
+    const gpu::ImageLayout &l = run.layout();
+    LRatioPC pc{l.w, l.h, l.stride, l.plane, gpu::modeCode(mode),
+                run.lumaRow()[0], run.lumaRow()[1], run.lumaRow()[2]};
+    std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(&run.image(), true),
+                                      gpu::Pass::Binding(L, false),
+                                      gpu::Pass::Binding(Y, false)};
+    p = run.reserve(1);
+    return p && p->dispatch2D("st_lratio", b, &pc, sizeof(pc), l.w, l.h) &&
+           run.commit(Imagefloat::Mode::RGB);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 bool ImProcFunctions::doSharpening(Imagefloat *rgb,
                                    const SharpeningParams &sharpenParam,
-                                   bool showMask)
+                                   bool showMask, bool gpu_ok)
 {
     const int W = rgb->getWidth();
     const int H = rgb->getHeight();
@@ -745,6 +897,14 @@ bool ImProcFunctions::doSharpening(Imagefloat *rgb,
         return false;
     }
 
+#ifdef ART_USE_VULKAN
+    if (gpu_ok && !showMask &&
+        sharpening_gpu(rgb, sharpenParam, scale, getGPUContext(),
+                       getGPUPool())) {
+        return false;
+    }
+#endif
+    rgb->syncCpuForWrite();
     rgb->setMode(Imagefloat::Mode::RGB, multiThread);
     array2D<float> Y(ARRAY2D_ALIGNED);
     TMatrix ws = ICCStore::getInstance()->workingSpaceMatrix(rgb->colorSpace());
@@ -819,7 +979,7 @@ bool ImProcFunctions::doSharpening(Imagefloat *rgb,
 
 bool ImProcFunctions::sharpening(Imagefloat *img)
 {
-    return doSharpening(img, params->sharpening, show_sharpening_mask);
+    return doSharpening(img, params->sharpening, show_sharpening_mask, true);
 }
 
 bool ImProcFunctions::prsharpening(Imagefloat *img)

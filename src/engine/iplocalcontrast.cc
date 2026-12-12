@@ -35,6 +35,7 @@
 #include "gauss.h"
 #include "improcfun.h"
 #include "masks.h"
+#include "gpu/stage.h"
 
 namespace art { namespace engine {
 
@@ -434,6 +435,307 @@ void local_contrast_wavelets(array2D<float> &Y,
     wd.reconstruct(static_cast<float *>(Y), 1.f);
 }
 
+#ifdef ART_USE_VULKAN
+
+struct LabLPC {
+    float ws0[4], ws1[4], ws2[4];
+    unsigned int w, h, stride, plane;
+    int mode;
+    unsigned int put, has_blend;
+};
+
+struct LcStats1PC {
+    unsigned int w, h, offset, outBase, mode;
+    float avgP, avgN;
+};
+
+struct LcStats2PC {
+    unsigned int groups, bands;
+};
+
+struct LcLLPC {
+    unsigned int w, h;
+    float ave, ah, bh, al, bl;
+};
+
+struct LcCoefPC {
+    unsigned int w, h, offset, has_curve;
+    float mean, meansig, logmax, rap, asig, bsig, amean;
+};
+
+// WavOpacityCurveWL::Set(points) as a plain table: empty when the curve is
+// the identity or missing, else its 501 samples
+std::vector<float> opacity_curve_lut(const std::vector<double> &pts)
+{
+    std::vector<float> lut;
+    if (!pts.empty() && pts[0] > art::utils::FCT_Linear &&
+        pts[0] < art::utils::FCT_Unchanged) {
+        FlatCurve c(pts, false, CURVES_MIN_POLY_POINTS / 2);
+        c.setIdentityValue(0.);
+        if (!c.isIdentity()) {
+            lut.resize(501);
+            for (int i = 0; i < 501; ++i) {
+                lut[i] = c.getVal(double(i) / 500.);
+            }
+        }
+    }
+    return lut;
+}
+
+bool lab_l(gpu::StageRun &run, Imagefloat::Mode mode, gpu::Buffer &L,
+           bool put)
+{
+    const TMatrix ws = ICCStore::getInstance()->workingSpaceMatrix(
+        run.colorSpace());
+    const gpu::ImageLayout &l = run.layout();
+    LabLPC pc;
+    for (int i = 0; i < 3; ++i) {
+        pc.ws0[i] = ws[0][i];
+        pc.ws1[i] = ws[1][i];
+        pc.ws2[i] = ws[2][i];
+    }
+    pc.ws0[3] = pc.ws1[3] = pc.ws2[3] = 0.f;
+    pc.w = l.w;
+    pc.h = l.h;
+    pc.stride = l.stride;
+    pc.plane = l.plane;
+    pc.mode = gpu::modeCode(mode);
+    pc.put = put ? 1u : 0u;
+    pc.has_blend = 0u;
+    std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(&run.image(), put),
+                                      gpu::Pass::Binding(&L, !put),
+                                      gpu::Pass::Binding(&L, false)};
+    gpu::Pass *p = run.reserve(1);
+    return p && p->dispatch2D("st_lab_l", b, &pc, sizeof(pc), l.w, l.h);
+}
+
+/* lc_stats1 over every band in `bands` (pointer, float offset), then
+ * lc_stats2; on return `out` holds six values per band (see lc_stats1.comp) */
+bool band_stats(gpu::StageRun &run,
+                const std::vector<std::pair<gpu::Buffer *, size_t>> &bands,
+                int w, int h, unsigned int mode, const std::vector<float> &avgP,
+                const std::vector<float> &avgN, std::vector<float> &out)
+{
+    gpu::PoolScope scope(run.pool());
+    const unsigned int lx = run.context().caps().preferred_local_size[0];
+    const unsigned int ly = run.context().caps().preferred_local_size[1];
+    const unsigned int groups = ((w + lx - 1) / lx) * ((h + ly - 1) / ly);
+    const size_t nb = bands.size();
+    gpu::Buffer *part = run.scratch(nb * groups * 6);
+    gpu::Buffer *res = run.scratch(nb * 6);
+    if (!part || !res) {
+        return false;
+    }
+    for (size_t i = 0; i < nb; ++i) {
+        LcStats1PC pc{unsigned(w), unsigned(h), unsigned(bands[i].second),
+                      unsigned(i * groups), mode,
+                      avgP.empty() ? 0.f : avgP[i],
+                      avgN.empty() ? 0.f : avgN[i]};
+        std::vector<gpu::Pass::Binding> b{
+            gpu::Pass::Binding(bands[i].first, false),
+            gpu::Pass::Binding(part, true)};
+        gpu::Pass *p = run.reserve(1);
+        if (!p || !p->dispatch2D("lc_stats1", b, &pc, sizeof(pc), w, h)) {
+            return false;
+        }
+    }
+    LcStats2PC pc{groups, unsigned(nb)};
+    std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(part, false),
+                                      gpu::Pass::Binding(res, true)};
+    gpu::Pass *p = run.reserve(1);
+    if (!p || !p->dispatch1D("lc_stats2", b, &pc, sizeof(pc), nb * 256)) {
+        return false;
+    }
+    out.resize(nb * 6);
+    return run.flush() && run.download(*res, out.data(), out.size());
+}
+
+unsigned int as_count(float f)
+{
+    unsigned int u;
+    std::memcpy(&u, &f, sizeof(u));
+    return u;
+}
+
+// local_contrast_wavelets() on the device, L in and out
+bool local_contrast_gpu(gpu::StageRun &run, gpu::Buffer &L,
+                        const LocalContrastParams::Region &params,
+                        double scale)
+{
+    const int W = run.width();
+    const int H = run.height();
+
+    int wavelet_level = 7;
+    const int dim = min(W, H);
+    while ((1 << wavelet_level) >= dim && wavelet_level > 1) {
+        --wavelet_level;
+    }
+    const int skip = scale;
+
+    gpu::PoolScope scope(run.pool());
+    gpu::ops::WaveletBandsGPU bands;
+    gpu::Buffer *ll = nullptr;
+    int llW = 0, llH = 0;
+    gpu::Pass *p = run.reserve(3 * wavelet_level);
+    if (!p ||
+        !gpu::ops::waveletDecompose(run.context(), *p, run.pool(), L, W, H,
+                                    wavelet_level, bands, ll, llW, llH,
+                                    skip)) {
+        return false;
+    }
+    const int maxlvl = bands.levels;
+    const int bw = bands.w;
+    const int bh = bands.h;
+    const size_t bandFloats = size_t(bw) * bh;
+
+    const float contrast = params.contrast;
+    if (contrast != 0) {
+        std::vector<float> st;
+        gpu::Buffer *mm = run.scratch(2);
+        if (!mm || !gpu::minMax(run, *ll, llW, llH, *mm) ||
+            !band_stats(run, {{ll, 0}}, llW, llH, 2, {}, {}, st)) {
+            return false;
+        }
+        unsigned int mmv[2];
+        if (!run.download(*mm, reinterpret_cast<float *>(mmv), 2)) {
+            return false;
+        }
+        const float maxh = 2.5f;
+        const float maxl = 2.5f;
+        const float multL = contrast * (maxl - 1.f) / 100.f + 1.f;
+        const float multH = contrast * (maxh - 1.f) / 100.f + 1.f;
+        float max0 = std::max(0.f, gpu::decodeOrdered(mmv[1]));
+        float min0 = std::min(FLT_MAX, gpu::decodeOrdered(mmv[0]));
+        max0 /= 327.68f;
+        min0 /= 327.68f;
+        const float ave = double(st[0]) / double(llW * llH);
+        const float av = ave / 327.68f;
+        const float ah =
+            std::abs(av - max0) > 1e-6f ? (multH - 1.f) / (av - max0) : 0.f;
+        const float bh_ = 1.f - max0 * ah;
+        const float al =
+            std::abs(av - min0) > 1e-6f ? (multL - 1.f) / (av - min0) : 0.f;
+        const float bl = 1.f - min0 * al;
+        if (max0 > 0.0) {
+            LcLLPC pc{unsigned(llW), unsigned(llH), ave, ah, bh_, al, bl};
+            std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(ll, true)};
+            p = run.reserve(1);
+            if (!p || !p->dispatch2D("lc_ll", b, &pc, sizeof(pc), llW, llH)) {
+                return false;
+            }
+        }
+    }
+
+    // evaluate_params: bands ordered direction-major, dir 1..3 (hi1..hi3)
+    std::vector<std::pair<gpu::Buffer *, size_t>> all;
+    gpu::Buffer *hi[3] = {bands.hi1, bands.hi2, bands.hi3};
+    for (int d = 0; d < 3; ++d) {
+        for (int lvl = 0; lvl < maxlvl; ++lvl) {
+            all.push_back({hi[d], lvl * bandFloats});
+        }
+    }
+    const size_t nb = all.size();
+    std::vector<float> s1, s2;
+    if (!band_stats(run, all, bw, bh, 0, {}, {}, s1)) {
+        return false;
+    }
+    std::vector<float> avP(nb), avN(nb), mxP(nb), mnN(nb);
+    for (size_t i = 0; i < nb; ++i) {
+        const unsigned int cp = as_count(s1[i * 6 + 1]);
+        const unsigned int cn = as_count(s1[i * 6 + 4]);
+        avP[i] = cp > 0 ? double(s1[i * 6 + 0]) / cp : 0.f;
+        avN[i] = cn > 0 ? double(s1[i * 6 + 3]) / cn : 0.f;
+        mxP[i] = s1[i * 6 + 2];
+        mnN[i] = s1[i * 6 + 5];
+    }
+    if (!band_stats(run, all, bw, bh, 1, avP, avN, s2)) {
+        return false;
+    }
+    std::vector<float> mean(maxlvl), sigma(maxlvl), MaxP(maxlvl);
+    for (int lvl = 0; lvl < maxlvl; ++lvl) {
+        float AvL = 0.f, SL = 0.f, maxLP = 0.f;
+        for (int d = 0; d < 3; ++d) {
+            const size_t i = d * maxlvl + lvl;
+            const unsigned int cp = as_count(s2[i * 6 + 1]);
+            const float sigP = cp > 0 ? std::sqrt(double(s2[i * 6 + 0]) / cp)
+                                      : 0.f;
+            AvL += avP[i];
+            SL += sigP;
+            maxLP += mxP[i];
+        }
+        mean[lvl] = AvL / 3;
+        sigma[lvl] = SL / 3;
+        MaxP[lvl] = maxLP / 3;
+    }
+
+    std::vector<float> curve;
+    if (params.curve.empty() || params.curve[0] == art::utils::FCT_Linear) {
+        LocalContrastParams::Region dflt;
+        curve = opacity_curve_lut(dflt.curve);
+    } else {
+        curve = opacity_curve_lut(params.curve);
+    }
+    gpu::Buffer *cbuf = curve.empty() ? run.scratch(1) : run.upload(curve);
+    if (!cbuf) {
+        return false;
+    }
+
+    for (int d = 0; d < 3; ++d) {
+        for (int lvl = 0; lvl < maxlvl; ++lvl) {
+            if (!(MaxP[lvl] > 0.f && mean[lvl] != 0.f && sigma[lvl] != 0.f)) {
+                continue;
+            }
+            const float insigma = 0.666f;
+            const float logmax = std::log(MaxP[lvl]);
+            const float rapX = (mean[lvl] + sigma[lvl]) / MaxP[lvl];
+            const float inx = std::log(insigma);
+            const float iny = std::log(rapX);
+            const float rap = std::abs(iny) > 1e-6f ? inx / iny : 1.f;
+            const float asig = 0.166f / sigma[lvl];
+            const float bsig = 0.5f - asig * mean[lvl];
+            const float amean = 0.5f / mean[lvl];
+            LcCoefPC pc{unsigned(bw), unsigned(bh),
+                        unsigned(lvl * bandFloats), curve.empty() ? 0u : 1u,
+                        mean[lvl], mean[lvl] + sigma[lvl], logmax, rap, asig,
+                        bsig, amean};
+            std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(hi[d], true),
+                                              gpu::Pass::Binding(cbuf, false)};
+            p = run.reserve(1);
+            if (!p || !p->dispatch2D("lc_coef", b, &pc, sizeof(pc), bw, bh)) {
+                return false;
+            }
+        }
+    }
+
+    p = run.reserve(3 * maxlvl);
+    return p && gpu::ops::waveletReconstruct(run.context(), *p, run.pool(),
+                                             bands, ll, llW, llH, L, W, H,
+                                             skip);
+}
+
+bool local_contrast_gpu(Imagefloat *rgb, const LocalContrastParams &lc,
+                        double scale, gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    gpu::StageRun run(rgb, ctx, pool, "localContrast");
+    if (!run.ok()) {
+        return false;
+    }
+    const Imagefloat::Mode mode = rgb->mode();
+    gpu::Buffer *L = run.plane();
+    if (!L || !lab_l(run, mode, *L, false)) {
+        return false;
+    }
+    for (size_t i = 0; i < lc.regions.size(); ++i) {
+        if (lc.masks[i].enabled &&
+            !local_contrast_gpu(run, *L, lc.regions[i], scale)) {
+            return false;
+        }
+    }
+    return lab_l(run, mode, *L, true) && run.commit(Imagefloat::Mode::LAB);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 bool ImProcFunctions::localContrast(Imagefloat *rgb)
@@ -448,6 +750,21 @@ bool ImProcFunctions::localContrast(Imagefloat *rgb)
                 ->getPipetteBufferType() == art::utils::BT_SINGLEPLANE_FLOAT) {
         editWhatever = pipetteBuffer->getSinglePlaneBuffer();
     }
+
+    if (params->localContrast.enabled && !editWhatever &&
+        eid != art::utils::EUID_Masks_DE2 &&
+        (params->localContrast.showMask < 0 ||
+         cur_pipeline != Pipeline::PREVIEW) &&
+        masksAreTrivial(params->localContrast.masks, linked_mask_mgr_,
+                        "localcontrast")) {
+#ifdef ART_USE_VULKAN
+        if (local_contrast_gpu(rgb, params->localContrast, scale,
+                               getGPUContext(), getGPUPool())) {
+            return false;
+        }
+#endif
+    }
+    rgb->syncCpuForWrite();
 
     if (eid == art::utils::EUID_Masks_DE2) {
         if (getDeltaEColor(rgb, deltaE.x, deltaE.y, offset_x, offset_y,

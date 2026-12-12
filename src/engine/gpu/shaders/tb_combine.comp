@@ -1,0 +1,42 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// texture_boost (iptextureboost.cc), the per-iteration combine:
+//   v = intp(blend, max(base + (v - mid) * strength + (mid - base) * strength2, minval), v)
+// minval is the minimum of the plane before the first iteration (st_minmax).
+
+#include "st_ordered.glsl"
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer V { float v[]; } val;
+layout(std430, set = 0, binding = 1) readonly buffer Mid { float v[]; } mid;
+layout(std430, set = 0, binding = 2) readonly buffer Base { float v[]; } base;
+layout(std430, set = 0, binding = 3) readonly buffer MinMax { uint v[]; } mm;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    float strength;
+    float strength2;
+    float blend;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = g.y * pc.w + g.x;
+    float minval = st_from_ordered(mm.v[0]);
+    float v = val.v[i];
+    float m = mid.v[i];
+    float b = base.v[i];
+    float d = (v - m) * pc.strength;
+    float d2 = (m - b) * pc.strength2;
+    float r = max(b + d + d2, minval);
+    val.v[i] = pc.blend * (r - v) + v;
+}

@@ -1,0 +1,65 @@
+#version 450
+
+// ImProcFunctions::saturationVibrance (ipsaturation.cc) on the resident
+// image.  Input in RGB or YUV mode; output in RGB mode.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    float saturation;
+    float vibrance;
+    int vib;
+    float ws0;
+    float ws1;
+    float ws2;
+} pc;
+
+const float NOISE = 1.0 / 65536.0;
+
+float apply_vibrance(float x, float vib)
+{
+    float ax = abs(x / 65535.0);
+    if (ax > NOISE) {
+        return sign(x) * pow(ax, vib) * 65535.0;
+    }
+    return x;
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    float r = img.v[s];
+    float gg = img.v[pc.plane + s];
+    float b = img.v[2u * pc.plane + s];
+    if (pc.mode == 1) {
+        float Y = gg, u = b, v = r;
+        b = Y - u;
+        r = v + Y;
+        gg = (Y - r * pc.ws0 - b * pc.ws2) / pc.ws1;
+    }
+    float l = r * pc.ws0 + gg * pc.ws1 + b * pc.ws2;
+    float rl = r - l;
+    float gl = gg - l;
+    float bl = b - l;
+    if (pc.vib != 0) {
+        rl = apply_vibrance(rl, pc.vibrance);
+        gl = apply_vibrance(gl, pc.vibrance);
+        bl = apply_vibrance(bl, pc.vibrance);
+    }
+    img.v[s] = max(l + pc.saturation * rl, NOISE);
+    img.v[pc.plane + s] = max(l + pc.saturation * gl, NOISE);
+    img.v[2u * pc.plane + s] = max(l + pc.saturation * bl, NOISE);
+}

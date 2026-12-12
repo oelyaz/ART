@@ -1,0 +1,43 @@
+#version 450
+
+// markImpulse (rt_algo.cc) after its low-pass: 1 where |src - lpf| stands out
+// against the sum of |src - lpf| over the 5x5 window clipped to the image.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) readonly buffer Src { float v[]; } src;
+layout(std430, set = 0, binding = 1) readonly buffer Lpf { float v[]; } lpf;
+layout(std430, set = 0, binding = 2) writeonly buffer Imp { float v[]; } imp;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    float impthrDiv24;
+} pc;
+
+float hp(int y, int x)
+{
+    uint i = uint(y) * pc.w + uint(x);
+    return abs(src.v[i] - lpf.v[i]);
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    int x = int(g.x), y = int(g.y);
+    int y0 = max(0, y - 2), y1 = min(y + 2, int(pc.h) - 1);
+    int x0 = max(0, x - 2), x1 = min(x + 2, int(pc.w) - 1);
+    float hfnbrave = 0.0;
+    for (int i = y0; i <= y1; ++i) {
+        for (int j = x0; j <= x1; ++j) {
+            hfnbrave += hp(i, j);
+        }
+    }
+    float hpfabs = hp(y, x);
+    imp.v[g.y * pc.w + g.x] = hpfabs > (hfnbrave - hpfabs) * pc.impthrDiv24 ? 1.0 : 0.0;
+}
