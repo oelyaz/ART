@@ -1,2 +1,0 @@
-/usr/bin/ar qc libart_utils.a CMakeFiles/art_utils.dir/multilangmgr.cc.o CMakeFiles/art_utils.dir/pathutils.cc.o CMakeFiles/art_utils.dir/threadutils.cc.o
-/usr/bin/ranlib libart_utils.a
