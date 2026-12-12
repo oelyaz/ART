@@ -143,6 +143,10 @@ void ImProcCoordinator::restoreParams() { params = paramsBackup; }
 // used
 void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
 {
+    // ART_PROFILE=1: the per-operator table of every editor update, on stderr
+    struct ProfileReport {
+        ~ProfileReport() { PipelineProfile::report("editor update"); }
+    } profileReport;
     ART_PIPELINE_TIME_REPORT("preview");
 
     /* What the editor shows as the processing time: the shared early stages,
@@ -534,7 +538,10 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
         readyphase++;
 
         // if it's just crop we just need the histogram, no image updates
-        stop = stages_->run(ipf, params, todo, oprevi, stop);
+        {
+            ART_PROFILE_SCOPE("navigator:pipeline");
+            stop = stages_->run(ipf, params, todo, oprevi, stop);
+        }
 
         // Update the monitor color transform if necessary
         if ((todo & M_MONITOR) ||
@@ -572,12 +579,14 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
                 // WCS->Monitor color space (soft-proofing disabled) or
                 // WCS->Printer profile->Monitor color space (soft-proofing
                 // enabled)
+                ART_PROFILE_SCOPE_NAMED(prof_nav, "navigator:transforms");
                 ipf.rgb2monitor(stages_->final(), previmg);
 
                 // Computing the internal image for analysis, i.e. conversion
                 // from WCS->Output profile
                 delete workimg;
                 workimg = ipf.rgb2out(stages_->final(), 0, 0, pW, pH, params.icm);
+                prof_nav.stop();
 
                 /* Worker -> GUI handoff barrier.  the final image is read after this
                  * point by the scope panels (updateLRGBHistograms below, and

@@ -554,13 +554,19 @@ void Crop::updateImpl(int todo)
     restoreOnAbort_ = full ? CROP_ALL : 0;
     // while a tool is being edited through the pipette buffer it must run
     // whenever its stage does: no skipping inside the stage
-    stop = stages_->run(parent->ipf, params, todo, baseCrop, stop,
-                        PipetteBuffer::getEditID() == art::utils::EUID_None);
+    {
+        ART_PROFILE_SCOPE("view:pipeline");
+        stop = stages_->run(parent->ipf, params, todo, baseCrop, stop,
+                            PipetteBuffer::getEditID() == art::utils::EUID_None);
+    }
 
     // all pipette buffer processing should be finished now
     PipetteBuffer::setReady();
 
-    parent->ipf.rgb2monitor(stages_->final(), cropImg);
+    {
+        ART_PROFILE_SCOPE("view:monitor-transform");
+        parent->ipf.rgb2monitor(stages_->final(), cropImg);
+    }
 
     if (cropImageListener) {
         // internal image in output color space for analysis
@@ -570,9 +576,11 @@ void Crop::updateImpl(int todo)
             icm.outputIntent = RI_RELATIVE;
             icm.outputBPC = true;
         }
+        ART_PROFILE_SCOPE_NAMED(prof_out, "view:output-transform");
         Image8 *cropImgtrue =
             parent->ipf.rgb2out(stages_->final(), 0, 0, cropImg->getWidth(),
                                 cropImg->getHeight(), icm, !srgbOutput_);
+        prof_out.stop();
 
         int finalW = skips(rqcropw, skip);
 
