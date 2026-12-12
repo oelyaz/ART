@@ -1,0 +1,113 @@
+#version 450
+
+// ImProcFunctions::hslEqualizer (iphsl.cc) on packed planes, one step per
+// dispatch.  Y, H and S are the normalised luminance, hue (atan2(u, v)) and
+// chroma of the image in YUV mode.
+//   step 0: image (RGB or YUV mode) -> Y, H, S
+//   step 1: mask = lut(hue01(H))            (the curve of the next step)
+//   step 2: S *= 1 + sgn(f) |f|^(1 + coeff) (f = tolin(mask, 2))
+//   step 3: Y *= 1 + tolin(mask, 10)
+//   step 4: H += tolin(mask, 32) * pi
+//   step 5: Y, H, S -> image, in YUV mode
+// The curves are tables of 65536 samples, linearly interpolated.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) buffer Yp { float v[]; } yp;
+layout(std430, set = 0, binding = 2) buffer Hp { float v[]; } hp;
+layout(std430, set = 0, binding = 3) buffer Sp { float v[]; } sp;
+layout(std430, set = 0, binding = 4) buffer Mask { float v[]; } mask;
+layout(std430, set = 0, binding = 5) readonly buffer Lut { float v[]; } lut;
+layout(std430, set = 0, binding = 6) readonly buffer Coeff { float v[]; } coeff;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    uint step;
+    float ws0;
+    float ws1;
+    float ws2;
+} pc;
+
+const float PI = 3.14159265358979323846;
+
+// The hue curves are sampled over [0, 1]; coeff (a function of chroma,
+// which exceeds 1 in strong highlights) over [0, COEFF_RANGE].
+const float COEFF_RANGE = 8.0;
+
+float table(uint which, float x)
+{
+    float range = which == 0u ? 1.0 : COEFF_RANGE;
+    float index = clamp(x / range, 0.0, 1.0) * 65535.0;
+    uint i = min(uint(index), 65534u);
+    float a = which == 0u ? lut.v[i] : coeff.v[i];
+    float b = which == 0u ? lut.v[i + 1u] : coeff.v[i + 1u];
+    return a + (b - a) * (index - float(i));
+}
+
+float hue01(float h)
+{
+    float v = h / (2.0 * PI);
+    return v < 0.0 ? 1.0 + v : (v > 1.0 ? v - 1.0 : v);
+}
+
+// sleef's xlog2lin: (base^x - 1) / (base - 1)
+float tolin(float y, float base)
+{
+    float v = (y - 0.5) * 2.0;
+    float l = (pow(base, abs(v)) - 1.0) / (base - 1.0);
+    return sign(v) * clamp(l, 0.0, 1.0);
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    uint p = g.y * pc.w + g.x;
+    if (pc.step == 0u) {
+        float r = img.v[s], gg = img.v[pc.plane + s], b = img.v[2u * pc.plane + s];
+        float Y, u, v;
+        if (pc.mode == 0) {
+            Y = r * pc.ws0 + gg * pc.ws1 + b * pc.ws2;
+            u = Y - b;
+            v = r - Y;
+        } else {
+            Y = gg;
+            u = b;
+            v = r;
+        }
+        Y /= 65535.0;
+        u /= 65535.0;
+        v /= 65535.0;
+        yp.v[p] = Y;
+        sp.v[p] = sqrt(u * u + v * v);
+        // xatan2f(0, 0) is 0; GLSL leaves atan(0, 0) undefined
+        hp.v[p] = (u == 0.0 && v == 0.0) ? 0.0 : atan(u, v);
+    } else if (pc.step == 1u) {
+        mask.v[p] = table(0u, hue01(hp.v[p]));
+    } else if (pc.step == 2u) {
+        float f = tolin(mask.v[p], 2.0);
+        float sv = sp.v[p];
+        float c = table(1u, sv);
+        float e = 1.0 + (f < 0.0 ? c : 1.0 - c);
+        sp.v[p] = sv * (1.0 + sign(f) * pow(clamp(abs(f), 0.0, 1.0), e));
+    } else if (pc.step == 3u) {
+        yp.v[p] *= 1.0 + tolin(mask.v[p], 10.0);
+    } else if (pc.step == 4u) {
+        hp.v[p] += tolin(mask.v[p], 32.0) * PI;
+    } else {
+        float h = hp.v[p], sv = sp.v[p];
+        img.v[s] = sv * cos(h) * 65535.0;
+        img.v[pc.plane + s] = yp.v[p] * 65535.0;
+        img.v[2u * pc.plane + s] = sv * sin(h) * 65535.0;
+    }
+}

@@ -23,8 +23,103 @@
 #include "curves.h"
 #include "guidedfilter.h"
 #include "improcfun.h"
+#include "gpu/stage.h"
 
 namespace art { namespace engine {
+
+namespace {
+
+#ifdef ART_USE_VULKAN
+
+struct HslPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    unsigned int step;
+    float ws0, ws1, ws2;
+};
+
+// 65536 samples of c over [0, range]; see hsl_eq.comp
+std::vector<float> curve_table(const FlatCurve &c, double range = 1.0)
+{
+    std::vector<float> t(65536);
+    for (int i = 0; i < 65536; ++i) {
+        t[i] = c.getVal(range * double(i) / 65535.0);
+    }
+    return t;
+}
+
+/* hslEqualizer() on the device, in the CPU's order: saturation, then
+ * lightness (which changes the guide of the hue step), then hue. */
+bool hsl_equalizer_gpu(Imagefloat *img, const FlatCurve &hcurve,
+                       const FlatCurve &scurve, const FlatCurve &lcurve,
+                       float smooth, double scale, gpu::Context *ctx,
+                       gpu::BufferPool *pool)
+{
+    gpu::StageRun run(img, ctx, pool, "hslEqualizer");
+    if (!run.ok() || !gpu::rgbOrYuv(img->mode())) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const gpu::ImageLayout &l = run.layout();
+    gpu::Buffer *Y = run.plane();
+    gpu::Buffer *Hp = run.plane();
+    gpu::Buffer *S = run.plane();
+    gpu::Buffer *mask = run.plane();
+    gpu::Buffer *dummy = run.scratch(4);
+    if (!Y || !Hp || !S || !mask || !dummy) {
+        return false;
+    }
+    const auto step = [&](unsigned int st, gpu::Buffer *lut,
+                          gpu::Buffer *coeff) -> bool {
+        HslPC pc{l.w, l.h, l.stride, l.plane, gpu::modeCode(img->mode()), st,
+                 run.lumaRow()[0], run.lumaRow()[1], run.lumaRow()[2]};
+        std::vector<gpu::Pass::Binding> b{
+            gpu::Pass::Binding(&run.image(), st == 5),
+            gpu::Pass::Binding(Y, true), gpu::Pass::Binding(Hp, true),
+            gpu::Pass::Binding(S, true), gpu::Pass::Binding(mask, true),
+            gpu::Pass::Binding(lut ? lut : dummy, false),
+            gpu::Pass::Binding(coeff ? coeff : dummy, false)};
+        gpu::Pass *p = run.reserve(1);
+        return p && p->dispatch2D("hsl_eq", b, &pc, sizeof(pc), W, H);
+    };
+    // mask = curve(hue), smoothed with the luminance as the guide
+    const auto make_mask = [&](const FlatCurve &c, int radius,
+                               float eps) -> bool {
+        gpu::Buffer *lut = run.upload(curve_table(c));
+        return lut && step(1, lut, nullptr) &&
+               (radius <= 0 ||
+                gpu::guidedFilter(run, *Y, *mask, *mask, W, H, radius, eps));
+    };
+
+    if (!step(0, nullptr, nullptr)) {
+        return false;
+    }
+    if (!scurve.isIdentity()) {
+        const FlatCurve coeff({art::utils::FCT_MinMaxCPoints, 0.25, 0.0, 0.5,
+                               0.18, 1, 1, 0, 0.35});
+        gpu::Buffer *cl = run.upload(curve_table(coeff, 8.0));
+        if (!cl || !make_mask(scurve, 4 / scale * smooth + 0.5, 0.001f) ||
+            !step(2, nullptr, cl)) {
+            return false;
+        }
+    }
+    if (!lcurve.isIdentity() &&
+        (!make_mask(lcurve, 25 / scale * smooth + 0.5, 0.0001f) ||
+         !step(3, nullptr, nullptr))) {
+        return false;
+    }
+    if (!hcurve.isIdentity() &&
+        (!make_mask(hcurve, 4 / scale * smooth + 0.5, 0.001f) ||
+         !step(4, nullptr, nullptr))) {
+        return false;
+    }
+    return step(5, nullptr, nullptr) && run.commit(Imagefloat::Mode::YUV);
+}
+
+#endif // ART_USE_VULKAN
+
+} // namespace
 
 void ImProcFunctions::hslEqualizer(Imagefloat *img)
 {
@@ -44,6 +139,24 @@ void ImProcFunctions::hslEqualizer(Imagefloat *img)
         return;
     }
 
+    {
+        const FlatCurve hc(params->hsl.hCurve, true,
+                           CURVES_MIN_POLY_POINTS / scale);
+        const FlatCurve sc(params->hsl.sCurve, true,
+                           CURVES_MIN_POLY_POINTS / scale);
+        const FlatCurve lc(params->hsl.lCurve, true,
+                           CURVES_MIN_POLY_POINTS / scale);
+        const float sm =
+            std::pow(10.f, LIM01(params->hsl.smoothing / 10.f)) - 1.f;
+#ifdef ART_USE_VULKAN
+        if (!editWhatever &&
+            hsl_equalizer_gpu(img, hc, sc, lc, sm, scale, getGPUContext(),
+                              getGPUPool())) {
+            return;
+        }
+#endif
+    }
+    img->syncCpuForWrite();
     img->setMode(Imagefloat::Mode::YUV, multiThread);
     img->normalizeFloatTo1(multiThread);
 

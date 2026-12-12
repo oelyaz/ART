@@ -106,6 +106,19 @@ int main(int argc, char **argv)
             }
         }
     }
+    /* TIFFDIFF_SHOW=N: print the first N pixels above the threshold */
+    const char *show = getenv("TIFFDIFF_SHOW");
+    for (size_t i = 0, k = 0; show && i < n && k < (size_t)atoi(show); ++i) {
+        for (int c = 0; c < 3; ++c) {
+            if (fabs((double)a.px[i * 3 + c] - b.px[i * 3 + c]) > thr) {
+                printf("x=%zu y=%zu  a=(%g %g %g)  b=(%g %g %g)\n", i % a.w,
+                       i / a.w, a.px[i * 3], a.px[i * 3 + 1], a.px[i * 3 + 2],
+                       b.px[i * 3], b.px[i * 3 + 1], b.px[i * 3 + 2]);
+                ++k;
+                break;
+            }
+        }
+    }
     const char *names = "RGB";
     for (int c = 0; c < 3; ++c) {
         double mse = sq[c] / n;
