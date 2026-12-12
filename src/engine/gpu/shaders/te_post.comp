@@ -1,0 +1,26 @@
+#version 450
+
+// toneEqGuide (iptoneequalizer.cc), the posterisation before the large
+// guided filter: Y = 2^(round(clamp(log2(max(Y, 1e-9)), -16, 6) * 5) / 5).
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Y { float v[]; } y;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+} pc;
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint i = g.y * pc.w + g.x;
+    float l = clamp(log2(max(y.v[i], 1e-9)), -16.0, 6.0);
+    y.v[i] = exp2(round(l * 5.0) / 5.0);
+}

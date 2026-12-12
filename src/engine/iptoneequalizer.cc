@@ -42,6 +42,8 @@
 #include "improcfun.h"
 #include "opthelper.h"
 #include "sleef.h"
+#include "gpu/stage.h"
+#include "gpu/ops.h"
 #include <array>
 #include <vector>
 // #define BENCHMARK
@@ -341,6 +343,134 @@ void tone_eq(array2D<float> &R, array2D<float> &G, array2D<float> &B,
     }
 }
 
+#ifdef ART_USE_VULKAN
+
+struct TePlanePC {
+    unsigned int w, h;
+};
+
+struct TeApplyPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    float gain, ws0, ws1, ws2, w_sum;
+    float f[12];
+};
+
+/* tone_eq() without the colour map, on the device: the guide of
+ * toneEqGuide() and the correction, as the CPU computes them. */
+bool tone_eq_gpu(Imagefloat *rgb, const ToneEqualizerParams &pp, float gain,
+                 double scale, gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    gpu::StageRun run(rgb, ctx, pool, "toneEqualizer");
+    if (!run.ok() || !gpu::rgbOrYuv(rgb->mode())) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const Imagefloat::Mode mode = rgb->mode();
+
+    gpu::Buffer *Y = run.plane();
+    gpu::Pass *p = run.reserve(1);
+    if (!Y || !p || !gpu::extractLuminance(*p, run, mode, *Y, gain) ||
+        !gpu::clampPlane(run, *Y, *Y, W, H, 1e-5f, 32.f)) {
+        return false;
+    }
+
+    // toneEqGuide(Y, pp.regularization, scale)
+    const int detail = pp.regularization > 0 ? 5 : 0;
+    int radius = float(detail) / scale + 0.5f;
+    float epsilon = 0.01f + 0.002f * std::max(detail - 3, 0);
+    if (radius > 0) {
+        gpu::PoolScope scope(run.pool());
+        p = run.reserve(9);
+        if (!p || !gpu::ops::logGuidedFilterSelf(*p, run.pool(), *Y, W, H,
+                                                 radius, epsilon)) {
+            return false;
+        }
+    }
+    if (pp.regularization > 1) {
+        gpu::Buffer *Y2 = run.plane();
+        p = run.reserve(2);
+        TePlanePC pc{unsigned(W), unsigned(H)};
+        std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(Y, true)};
+        if (!Y2 || !p ||
+            !p->copyBuffer(*Y, *Y2, 0, 0, size_t(W) * H * sizeof(float)) ||
+            !p->dispatch2D("te_post", b, &pc, sizeof(pc), W, H)) {
+            return false;
+        }
+        radius = 350.f / scale;
+        epsilon = 0.004f;
+        if (!gpu::guidedFilter(run, *Y2, *Y, *Y, W, H, radius, epsilon)) {
+            return false;
+        }
+        const int reg = 5 - std::min(pp.regularization, 4);
+        if (reg > 1 && !gpu::guidedFilter(run, *Y2, *Y, *Y, W, H,
+                                          radius * (reg - 1),
+                                          epsilon / 100)) {
+            return false;
+        }
+    }
+
+    // the correction, exactly as tone_eq() builds it
+    const auto exp2 = [](float x) -> float { return pow_F(2.f, x); };
+    const float centers[12] = {-16.0f, -14.0f, -12.0f, -10.0f, -8.0f, -6.0f,
+                               -4.0f,  -2.0f,  0.0f,   2.0f,   4.0f,  6.0f};
+    const auto conv = [&](int v, float lo, float hi) -> float {
+        const float f = v < 0 ? lo : hi;
+        return exp2(float(v) / 100.f * f);
+    };
+    TeApplyPC pc;
+    const float factors[12] = {
+        conv(pp.bands[0], 2.f, 3.f),   conv(pp.bands[0], 2.f, 3.f),
+        conv(pp.bands[0], 2.f, 3.f),   conv(pp.bands[0], 2.f, 3.f),
+        conv(pp.bands[0], 2.f, 3.f),   conv(pp.bands[1], 2.f, 3.f),
+        conv(pp.bands[2], 2.5f, 2.5f), conv(pp.bands[3], 3.f, 2.f),
+        conv(pp.bands[4], 3.f, 2.f),   conv(pp.bands[4], 3.f, 2.f),
+        conv(pp.bands[4], 3.f, 2.f),   conv(pp.bands[4], 3.f, 2.f)};
+    const auto gauss = [](float b, float x) -> float {
+        return xexpf((-SQR(x - b) / 4.0f));
+    };
+    float w_sum = 0.f;
+    for (int i = 0; i < 12; ++i) {
+        w_sum += gauss(centers[i], 0.f);
+        pc.f[i] = factors[i];
+    }
+    const float l2 = xlogf(2);
+    std::vector<float> lut(65536);
+    for (int i = 0; i < 65536; ++i) {
+        const float y = float(i) / 65535.f;
+        const float luma = LIM(xlogf(std::max(y, 0.f)) / l2, -14.f, 4.f);
+        float c = 0.f;
+        for (int k = 0; k < 12; ++k) {
+            c += gauss(centers[k], luma) * factors[k];
+        }
+        lut[i] = c / w_sum;
+    }
+    gpu::Buffer *lbuf = run.upload(lut);
+    if (!lbuf) {
+        return false;
+    }
+    const gpu::ImageLayout &l = run.layout();
+    pc.w = l.w;
+    pc.h = l.h;
+    pc.stride = l.stride;
+    pc.plane = l.plane;
+    pc.mode = gpu::modeCode(mode);
+    pc.gain = gain;
+    pc.ws0 = run.lumaRow()[0];
+    pc.ws1 = run.lumaRow()[1];
+    pc.ws2 = run.lumaRow()[2];
+    pc.w_sum = w_sum;
+    std::vector<gpu::Pass::Binding> b{gpu::Pass::Binding(&run.image(), true),
+                                      gpu::Pass::Binding(Y, false),
+                                      gpu::Pass::Binding(lbuf, false)};
+    p = run.reserve(1);
+    return p && p->dispatch2D("te_apply", b, &pc, sizeof(pc), l.w, l.h) &&
+           run.commit(Imagefloat::Mode::RGB);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 bool ImProcFunctions::toneEqualizer(Imagefloat *rgb)
@@ -350,10 +480,19 @@ bool ImProcFunctions::toneEqualizer(Imagefloat *rgb)
     }
 
     BENCHFUN
-    rgb->setMode(Imagefloat::Mode::RGB, multiThread);
-
     const float gain =
         1.f / 65535.f * std::pow(2.f, -params->toneEqualizer.pivot);
+
+#ifdef ART_USE_VULKAN
+    if (!(params->toneEqualizer.show_colormap &&
+          cur_pipeline == Pipeline::PREVIEW) &&
+        tone_eq_gpu(rgb, params->toneEqualizer, gain, scale, getGPUContext(),
+                    getGPUPool())) {
+        return false;
+    }
+#endif
+    rgb->syncCpuForWrite();
+    rgb->setMode(Imagefloat::Mode::RGB, multiThread);
 
     rgb->multiply(gain, multiThread);
 

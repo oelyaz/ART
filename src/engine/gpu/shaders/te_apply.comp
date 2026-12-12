@@ -1,0 +1,75 @@
+#version 450
+
+// tone_eq (iptoneequalizer.cc), the correction: the 12 Gaussian bands
+// evaluated at the guide's log2 luminance, from the CPU's 65536-entry table
+// up to 1 and directly above, multiplied into R, G and B.  Input in RGB or
+// YUV mode, output in RGB mode.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Y { float v[]; } guide;
+layout(std430, set = 0, binding = 2) readonly buffer Lut { float v[]; } lut;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    float gain;
+    float ws0;
+    float ws1;
+    float ws2;
+    float w_sum;
+    float f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11;
+} pc;
+
+float band(float c, float x) { return exp(-((x - c) * (x - c)) / 4.0); }
+
+float correction(float y)
+{
+    if (y <= 1.0) {
+        float index = y * 65535.0;   // LUTf, clipped at both ends
+        if (index < 0.0 || isnan(index)) {
+            return lut.v[0];
+        }
+        if (index > 65534.0) {
+            return lut.v[65535];
+        }
+        uint i = uint(index);
+        float p1 = lut.v[i];
+        return p1 + (lut.v[i + 1u] - p1) * (index - float(i));
+    }
+    float l = clamp(log2(max(y, 0.0)), -14.0, 4.0);
+    float c = band(-16.0, l) * pc.f0 + band(-14.0, l) * pc.f1 +
+              band(-12.0, l) * pc.f2 + band(-10.0, l) * pc.f3 +
+              band(-8.0, l) * pc.f4 + band(-6.0, l) * pc.f5 +
+              band(-4.0, l) * pc.f6 + band(-2.0, l) * pc.f7 +
+              band(0.0, l) * pc.f8 + band(2.0, l) * pc.f9 +
+              band(4.0, l) * pc.f10 + band(6.0, l) * pc.f11;
+    return c / pc.w_sum;
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    float r = img.v[s], gg = img.v[pc.plane + s], b = img.v[2u * pc.plane + s];
+    if (pc.mode == 1) {
+        float Yv = gg, u = b, v = r;
+        b = Yv - u;
+        r = v + Yv;
+        gg = (Yv - r * pc.ws0 - b * pc.ws2) / pc.ws1;
+    }
+    float corr = correction(guide.v[g.y * pc.w + g.x]);
+    float inv = 1.0 / pc.gain;
+    img.v[s] = r * pc.gain * corr * inv;
+    img.v[pc.plane + s] = gg * pc.gain * corr * inv;
+    img.v[2u * pc.plane + s] = b * pc.gain * corr * inv;
+}
