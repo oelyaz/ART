@@ -830,6 +830,11 @@ void ImProcFunctions::toneCurve(Imagefloat *img)
         }
     }
 #endif
+    if (!params->toneCurve.enabled && !(histToneCurve && *histToneCurve) &&
+        (!pipetteBuffer ||
+         pipetteBuffer->getEditID() == art::utils::EUID_None)) {
+        return;
+    }
     img->syncCpuForWrite();
 
     if (histToneCurve && *histToneCurve) {

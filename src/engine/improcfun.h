@@ -131,6 +131,10 @@ public:
     enum class Pipeline { THUMBNAIL, NAVIGATOR, PREVIEW, OUTPUT };
     void setPipeline(Pipeline pipeline) { cur_pipeline = pipeline; }
     bool process(Stage stage, Imagefloat *img);
+    /* The stages first..last (STAGE_1..STAGE_3) in one go, as consecutive
+     * process() calls would run them, but with the image kept on the device
+     * across the stage boundaries; synced to the CPU at the end. */
+    bool process(Stage first, Stage last, Imagefloat *img);
 
     /**
      * The tools of STAGE_1..STAGE_3 as a single ordered list of steps, so

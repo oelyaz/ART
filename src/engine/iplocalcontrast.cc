@@ -764,6 +764,9 @@ bool ImProcFunctions::localContrast(Imagefloat *rgb)
         }
 #endif
     }
+    if (!params->localContrast.enabled && eid == art::utils::EUID_None) {
+        return false;
+    }
     rgb->syncCpuForWrite();
 
     if (eid == art::utils::EUID_Masks_DE2) {

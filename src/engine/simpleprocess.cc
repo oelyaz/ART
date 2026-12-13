@@ -451,14 +451,8 @@ private:
         DCPProfile *dcpProf = imgsrc->getDCP(params.icm, as);
 
         ipf.setDCPProfile(dcpProf, as);
-        stop = stop || ipf.process(ImProcFunctions::Stage::STAGE_1, img);
-
-        if (pl) {
-            pl->setProgress(0.55);
-        }
-
-        stop = stop || ipf.process(ImProcFunctions::Stage::STAGE_2, img);
-        stop = stop || ipf.process(ImProcFunctions::Stage::STAGE_3, img);
+        stop = stop || ipf.process(ImProcFunctions::Stage::STAGE_1,
+                                   ImProcFunctions::Stage::STAGE_3, img);
 
         if (pl) {
             pl->setProgress(0.60);

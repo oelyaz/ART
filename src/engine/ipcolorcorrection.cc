@@ -204,7 +204,8 @@ bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
         }
     }
 #endif
-    if (!try_gpu) {
+    if (!try_gpu &&
+        (params->colorcorrection.enabled || eid != art::utils::EUID_None)) {
         rgb->syncCpuForWrite();
     }
 

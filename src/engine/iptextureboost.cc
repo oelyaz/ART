@@ -338,6 +338,9 @@ bool ImProcFunctions::textureBoost(Imagefloat *rgb)
         }
 #endif
     }
+    if (!params->textureBoost.enabled && eid == art::utils::EUID_None) {
+        return false;
+    }
     rgb->syncCpuForWrite();
 
     if (eid == art::utils::EUID_Masks_DE4) {

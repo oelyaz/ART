@@ -934,6 +934,17 @@ bool ImProcFunctions::process(Stage stage, Imagefloat *img)
     return stop;
 }
 
+bool ImProcFunctions::process(Stage first, Stage last, Imagefloat *img)
+{
+    StopState st;
+    processSteps(stageBegin(first),
+                 last == Stage::STAGE_3 ? numSteps()
+                                        : stageBegin(Stage(int(last) + 1)),
+                 img, st);
+    img->syncCpuForWrite();
+    return st.any();
+}
+
 int ImProcFunctions::setDeltaEData(art::utils::EditUniqueID id, double x,
                                    double y, int size)
 {
