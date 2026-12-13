@@ -1,0 +1,93 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// ImProcFunctions::labAdjustments (iplabadjustments.cc) on the resident
+// image, read in `mode` (0 = RGB, 1 = YUV, 2 = LAB).
+//   step 0: histogram of int(L) over [0, 32768), for the contrast curve
+//   step 1: L = lcurve[L], a = (acurve[a + 32768] - 32768) * chroma, same
+//           for b; the image is left in LAB mode (g = L, r = a, b = b)
+// The curves are LUTf tables looked up as the CPU's SIMD path does: the
+// index clamped to [0, size - 1], then linear interpolation.
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer LC { float v[]; } lc;
+layout(std430, set = 0, binding = 2) readonly buffer AC { float v[]; } ac;
+layout(std430, set = 0, binding = 3) readonly buffer BC { float v[]; } bc;
+layout(std430, set = 0, binding = 4) buffer Hist { uint v[]; } hist;
+
+layout(push_constant) uniform PC {
+    vec4 ws0;
+    vec4 ws1;
+    vec4 ws2;
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    uint step;
+    float chroma;
+} pc;
+
+#include "include/st_pixel.glsl"
+
+const uint LSIZE = 32770u;
+const uint ABSIZE = 65536u;
+
+float clamp_index(float x, uint size)
+{
+    // NaN -> 0, as vclampf does
+    return x > 0.0 ? min(x, float(size - 1u)) : 0.0;
+}
+
+float lookup_l(float x)
+{
+    float c = clamp_index(x, LSIZE);
+    uint i = min(uint(c), LSIZE - 2u);
+    float a = lc.v[i];
+    return a + (lc.v[i + 1u] - a) * (c - float(i));
+}
+
+float lookup_a(float x)
+{
+    float c = clamp_index(x, ABSIZE);
+    uint i = min(uint(c), ABSIZE - 2u);
+    float a = ac.v[i];
+    return a + (ac.v[i + 1u] - a) * (c - float(i));
+}
+
+float lookup_b(float x)
+{
+    float c = clamp_index(x, ABSIZE);
+    uint i = min(uint(c), ABSIZE - 2u);
+    float a = bc.v[i];
+    return a + (bc.v[i + 1u] - a) * (c - float(i));
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    vec3 px = vec3(img.v[s], img.v[pc.plane + s], img.v[2u * pc.plane + s]);
+    vec3 lab = st_lab_of_pixel(px, pc.mode, pc.ws0.xyz, pc.ws1.xyz, pc.ws2.xyz);
+    if (pc.step == 0u) {
+        // LUTu::operator[](int) clamps the index to the table
+        int i = clamp(int(lab.x), 0, 65535);
+        if (i < 32768) {
+            atomicAdd(hist.v[i], 1u);
+        }
+        return;
+    }
+    float L = lookup_l(lab.x);
+    float a = (lookup_a(lab.y + 32768.0) - 32768.0) * pc.chroma;
+    float b = (lookup_b(lab.z + 32768.0) - 32768.0) * pc.chroma;
+    img.v[s] = a;
+    img.v[pc.plane + s] = L;
+    img.v[2u * pc.plane + s] = b;
+}

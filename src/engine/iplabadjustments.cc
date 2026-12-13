@@ -26,6 +26,10 @@
 #include "improcfun.h"
 #include "mytime.h"
 #include "settings.h"
+#include "iccstore.h"
+#include "gpu/stage.h"
+
+#include <cstring>
 
 namespace art { namespace engine {
 
@@ -303,6 +307,107 @@ void lab_adjustments(const ImProcData &im, Imagefloat *img, LUTf &lcurve,
     }
 }
 
+#ifdef ART_USE_VULKAN
+
+struct LabAdjPC {
+    float ws0[4], ws1[4], ws2[4];
+    unsigned int w, h, stride, plane;
+    int mode;
+    unsigned int step;
+    float chroma;
+};
+
+std::vector<float> lut_samples(const LUTf &lut)
+{
+    std::vector<float> ret(lut.getSize());
+    for (size_t i = 0; i < ret.size(); ++i) {
+        ret[i] = lut[int(i)];
+    }
+    return ret;
+}
+
+/* labAdjustments() on the device, for the case without the pipette and
+ * without the L curve histogram. */
+bool lab_adjustments_gpu(Imagefloat *rgb, const LabCurveParams &lp, int skip,
+                         gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    gpu::StageRun run(rgb, ctx, pool, "labAdjustments");
+    if (!run.ok() || gpu::modeCode(rgb->mode()) < 0) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const gpu::ImageLayout &l = run.layout();
+    const TMatrix ws =
+        ICCStore::getInstance()->workingSpaceMatrix(run.colorSpace());
+    LabAdjPC pc;
+    for (int i = 0; i < 3; ++i) {
+        pc.ws0[i] = ws[0][i];
+        pc.ws1[i] = ws[1][i];
+        pc.ws2[i] = ws[2][i];
+    }
+    pc.ws0[3] = pc.ws1[3] = pc.ws2[3] = 0.f;
+    pc.w = l.w;
+    pc.h = l.h;
+    pc.stride = l.stride;
+    pc.plane = l.plane;
+    pc.mode = gpu::modeCode(rgb->mode());
+    pc.chroma = (lp.chromaticity + 100.0f) / 100.0f;
+
+    gpu::Buffer *dummy = run.scratch(4);
+    if (!dummy) {
+        return false;
+    }
+
+    LUTu hist16(65536);
+    hist16.clear();
+    if (lp.contrast != 0) {
+        gpu::Buffer *hb = run.scratch(32768);
+        gpu::Pass *p = run.reserve(1);
+        if (!hb || !p || !p->fillBuffer(*hb)) {
+            return false;
+        }
+        pc.step = 0;
+        std::vector<gpu::Pass::Binding> b{
+            gpu::Pass::Binding(&run.image(), false),
+            gpu::Pass::Binding(dummy, false), gpu::Pass::Binding(dummy, false),
+            gpu::Pass::Binding(dummy, false), gpu::Pass::Binding(hb, true)};
+        std::vector<float> counts(32768);
+        if (!p->dispatch2D("lab_adj", b, &pc, sizeof(pc), W, H) ||
+            !run.flush() || !run.download(*hb, counts.data(), 32768)) {
+            return false;
+        }
+        for (int i = 0; i < 32768; ++i) {
+            uint32_t c;
+            std::memcpy(&c, &counts[i], sizeof(c));
+            hist16[i] = c;
+        }
+    }
+
+    LUTf lcurve(32770, 0);
+    LUTf acurve(65536);
+    LUTf bcurve(65536);
+    get_L_curve(lcurve, lp.brightness, lp.contrast, lp.lcurve, hist16, skip);
+    get_ab_curves(acurve, bcurve, lp.acurve, lp.bcurve, skip);
+
+    gpu::Buffer *lb = run.upload(lut_samples(lcurve));
+    gpu::Buffer *ab = run.upload(lut_samples(acurve));
+    gpu::Buffer *bb = run.upload(lut_samples(bcurve));
+    gpu::Pass *p = run.reserve(1);
+    if (!lb || !ab || !bb || !p) {
+        return false;
+    }
+    pc.step = 1;
+    std::vector<gpu::Pass::Binding> b{
+        gpu::Pass::Binding(&run.image(), true), gpu::Pass::Binding(lb, false),
+        gpu::Pass::Binding(ab, false), gpu::Pass::Binding(bb, false),
+        gpu::Pass::Binding(dummy, false)};
+    return p->dispatch2D("lab_adj", b, &pc, sizeof(pc), W, H) &&
+           run.commit(Imagefloat::Mode::LAB);
+}
+
+#endif // ART_USE_VULKAN
+
 } // namespace
 
 void ImProcFunctions::labAdjustments(Imagefloat *rgb)
@@ -311,6 +416,21 @@ void ImProcFunctions::labAdjustments(Imagefloat *rgb)
         return;
     }
 
+#ifdef ART_USE_VULKAN
+    {
+        const art::utils::EditUniqueID id =
+            pipetteBuffer ? pipetteBuffer->getEditID() : art::utils::EUID_None;
+        const bool pipette = id == art::utils::EUID_Lab_LCurve ||
+                             id == art::utils::EUID_Lab_aCurve ||
+                             id == art::utils::EUID_Lab_bCurve;
+        if (!pipette && !histLCurve &&
+            lab_adjustments_gpu(rgb, params->labCurve, scale, getGPUContext(),
+                                getGPUPool())) {
+            return;
+        }
+    }
+#endif
+    rgb->syncCpuForWrite();
     rgb->setMode(Imagefloat::Mode::LAB, multiThread);
 
     LUTu hist16;
