@@ -669,6 +669,21 @@ CLUTApplication::CLUTApplication(const Glib::ustring &clut_filename,
     init(num_threads);
 }
 
+bool CLUTApplication::haldInfo(HaldInfo &out) const
+{
+    if (!ok_ || !hald_clut_) {
+        return false;
+    }
+    out.clut = hald_clut_.get();
+    out.strength = strength_;
+    out.same_profile = clut_and_working_profiles_are_same_;
+    out.work2xyz = wprof_;
+    out.xyz2clut = xyz2clut_;
+    out.clut2xyz = clut2xyz_;
+    out.xyz2work = wiprof_;
+    return true;
+}
+
 void CLUTApplication::init(int num_threads)
 {
     hald_clut_ = CLUTStore::getInstance().getHaldClut(clut_filename_);

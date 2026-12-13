@@ -58,6 +58,13 @@ public:
     void getRGB(float strength, std::size_t line_size, const float *r,
                 const float *g, const float *b, float *out_rgbx) const;
 
+    /// The table getRGB() reads: level()^3 entries of 4 values (R, G, B and
+    /// padding), red varying fastest
+    const std::uint16_t *data() const { return clut_image.data; }
+    unsigned int level() const { return clut_level; }
+    float levelMinusOne() const { return flevel_minus_one; }
+    float levelMinusTwo() const { return flevel_minus_two; }
+
 private:
     AlignedBuffer<std::uint16_t> clut_image;
     unsigned int clut_level;
@@ -167,6 +174,20 @@ public:
 
     static CLUTParamDescriptorList
     get_param_descriptors(const Glib::ustring &filename);
+
+    /// What do_apply() uses for a HaldCLUT, for the device kernel that
+    /// replicates it
+    struct HaldInfo {
+        const HaldCLUT *clut;
+        float strength;
+        bool same_profile; // working and CLUT profiles are the same
+        TMatrix work2xyz;
+        TMatrix xyz2clut;
+        TMatrix clut2xyz;
+        TMatrix xyz2work;
+    };
+    /// false unless this applies a HaldCLUT
+    bool haldInfo(HaldInfo &out) const;
 
 protected:
     void init(int num_threads);

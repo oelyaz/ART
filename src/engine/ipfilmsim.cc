@@ -23,12 +23,91 @@
 #include "color.h"
 #include "curves.h"
 #include "improcfun.h"
+#include "gpu/stage.h"
 
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
 namespace art { namespace engine {
+
+namespace {
+
+#ifdef ART_USE_VULKAN
+
+struct FilmSimPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    unsigned int level;
+    float flm1, flm2, strength;
+    unsigned int same_profile;
+    float ws10, ws11, ws12;
+};
+
+std::vector<float> lut_samples(const LUTf &lut)
+{
+    std::vector<float> ret(65536);
+    for (int i = 0; i < 65536; ++i) {
+        ret[i] = lut[i];
+    }
+    return ret;
+}
+
+/* CLUTApplication::operator() for a HaldCLUT, on the device. */
+bool film_simulation_gpu(Imagefloat *img, const CLUTApplication &clut,
+                         gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    CLUTApplication::HaldInfo hi;
+    if (!clut.haldInfo(hi)) {
+        return false;
+    }
+    gpu::StageRun run(img, ctx, pool, "filmSimulation");
+    if (!run.ok() || !gpu::rgbOrYuv(img->mode())) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const gpu::ImageLayout &l = run.layout();
+    const unsigned int level = hi.clut->level();
+
+    std::vector<float> prm(36);
+    const TMatrix *m[4] = {&hi.work2xyz, &hi.xyz2clut, &hi.clut2xyz,
+                           &hi.xyz2work};
+    for (int k = 0; k < 4; ++k) {
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                prm[9 * k + 3 * i + j] = (*m[k])[i][j];
+            }
+        }
+    }
+    static const std::vector<float> gam = lut_samples(Color::gamma2curve);
+    static const std::vector<float> igam = lut_samples(Color::igammatab_srgb);
+    // two uint16 per float slot: the kernel reads the bits as uints
+    const size_t entries = size_t(level) * level * level;
+    gpu::Buffer *cb = run.upload(
+        reinterpret_cast<const float *>(hi.clut->data()), entries * 2);
+    gpu::Buffer *pb = run.upload(prm);
+    gpu::Buffer *gb = run.upload(gam);
+    gpu::Buffer *ib = run.upload(igam);
+    gpu::Pass *p = run.reserve(1);
+    if (!cb || !pb || !gb || !ib || !p) {
+        return false;
+    }
+    FilmSimPC pc{l.w, l.h, l.stride, l.plane, gpu::modeCode(img->mode()),
+                 level, hi.clut->levelMinusOne(), hi.clut->levelMinusTwo(),
+                 hi.strength, hi.same_profile ? 1u : 0u, run.lumaRow()[0],
+                 run.lumaRow()[1], run.lumaRow()[2]};
+    std::vector<gpu::Pass::Binding> b{
+        gpu::Pass::Binding(&run.image(), true), gpu::Pass::Binding(pb, false),
+        gpu::Pass::Binding(cb, false), gpu::Pass::Binding(gb, false),
+        gpu::Pass::Binding(ib, false)};
+    return p->dispatch2D("film_sim", b, &pc, sizeof(pc), W, H) &&
+           run.commit(Imagefloat::Mode::RGB);
+}
+
+#endif // ART_USE_VULKAN
+
+} // namespace
 
 // pipette for the curves of a CTL script: the buffer is filled with the
 // position in the curve of each pixel, as computed by ART_fill_pipette. If
@@ -95,8 +174,6 @@ void ImProcFunctions::filmSimulation(Imagefloat *img)
         return;
     }
 
-    img->setMode(Imagefloat::Mode::RGB, multiThread);
-
 #ifdef _OPENMP
     int num_threads = multiThread ? omp_get_max_threads() : 1;
 #else
@@ -124,6 +201,16 @@ void ImProcFunctions::filmSimulation(Imagefloat *img)
             break;
         }
         if (clut.set_param_values(params->filmSimulation.lut_params, q)) {
+#ifdef ART_USE_VULKAN
+            // a HaldCLUT has no pipette: fillCTLPipette() only zeroes it
+            if (film_simulation_gpu(img, clut, getGPUContext(),
+                                    getGPUPool())) {
+                fillCTLPipette(nullptr, nullptr);
+                return;
+            }
+#endif
+            img->syncCpuForWrite();
+            img->setMode(Imagefloat::Mode::RGB, multiThread);
             // the guides, if the script needs any, are computed from the input
             // of the tool
             CTLGuideSet guides;

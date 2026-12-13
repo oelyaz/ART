@@ -1,0 +1,122 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// CLUTApplication::do_apply with a HaldCLUT (clutstore.cc) on the resident
+// image, read in `mode` (0 = RGB, 1 = YUV) and written in RGB mode:
+// working -> CLUT profile, gamma2curve, the trilinear lookup of
+// HaldCLUT::getRGB blended by strength, igammatab_srgb, and back.
+//
+// prm (floats): work2xyz [0, 9), xyz2clut [9, 18), clut2xyz [18, 27),
+// xyz2work [27, 36), all row-major.  clut: the HaldCLUT's uint16 RGBX
+// entries, two per uint.  gam and igam: Color::gamma2curve and
+// Color::igammatab_srgb, 65536 samples each.
+
+#include "include/st_pixel.glsl"
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Prm { float v[]; } prm;
+layout(std430, set = 0, binding = 2) readonly buffer Clut { uint v[]; } clut;
+layout(std430, set = 0, binding = 3) readonly buffer Gam { float v[]; } gam;
+layout(std430, set = 0, binding = 4) readonly buffer IGam { float v[]; } igam;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    uint level;
+    float flm1;      // HaldCLUT::levelMinusOne()
+    float flm2;      // HaldCLUT::levelMinusTwo()
+    float strength;
+    uint same_profile;
+    float ws10;
+    float ws11;
+    float ws12;
+} pc;
+
+vec3 mat(uint o, vec3 c)
+{
+    return vec3(prm.v[o] * c.x + prm.v[o + 1u] * c.y + prm.v[o + 2u] * c.z,
+                prm.v[o + 3u] * c.x + prm.v[o + 4u] * c.y + prm.v[o + 5u] * c.z,
+                prm.v[o + 6u] * c.x + prm.v[o + 7u] * c.y + prm.v[o + 8u] * c.z);
+}
+
+// LUTf::operator[](float) with LUT_CLIP_BELOW | LUT_CLIP_ABOVE
+float gamma_clipped(float x)
+{
+    if (!(x >= 0.0)) {
+        return gam.v[0];
+    }
+    if (x > 65534.0) {
+        return gam.v[65535];
+    }
+    uint i = uint(x);
+    float a = gam.v[i];
+    return a + (gam.v[i + 1u] - a) * (x - float(i));
+}
+
+// LUTf::operator[](float) without clipping: extrapolates at both ends
+float igamma(float x)
+{
+    int i = int(x);
+    if (!(x >= 0.0)) {
+        i = 0;
+    } else if (x > 65534.0) {
+        i = 65534;
+    }
+    float a = igam.v[i];
+    return a + (igam.v[i + 1] - a) * (x - float(i));
+}
+
+vec3 entry(uint e)
+{
+    uint lo = clut.v[2u * e];
+    uint hi = clut.v[2u * e + 1u];
+    return vec3(float(lo & 0xffffu), float(lo >> 16), float(hi & 0xffffu));
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    uint s = g.y * pc.stride + g.x;
+    vec3 px = vec3(img.v[s], img.v[pc.plane + s], img.v[2u * pc.plane + s]);
+    vec3 c = pc.mode == 1 ? st_yuv2rgb(px, vec3(pc.ws10, pc.ws11, pc.ws12))
+                          : px;
+
+    if (pc.same_profile == 0u) {
+        c = mat(9u, mat(0u, c));
+    }
+    c = vec3(gamma_clipped(c.x), gamma_clipped(c.y), gamma_clipped(c.z));
+
+    // HaldCLUT::getRGB
+    vec3 t = c * pc.flm1;
+    vec3 base = trunc(min(t, vec3(pc.flm2)));
+    vec3 f = t - base;
+    uint level = pc.level;
+    uint e = uint(base.x) + uint(base.y) * level + uint(base.z) * level * level;
+    vec3 a0 = mix(entry(e), entry(e + 1u), f.x);
+    vec3 a1 = mix(entry(e + level), entry(e + level + 1u), f.x);
+    vec3 lo = mix(a0, a1, f.y);
+    uint e2 = e + level * level;
+    vec3 b0 = mix(entry(e2), entry(e2 + 1u), f.x);
+    vec3 b1 = mix(entry(e2 + level), entry(e2 + level + 1u), f.x);
+    vec3 hi = mix(b0, b1, f.y);
+    vec3 o = mix(lo, hi, f.z);
+    o = mix(c, o, pc.strength);
+
+    c = vec3(igamma(o.x), igamma(o.y), igamma(o.z));
+    if (pc.same_profile == 0u) {
+        c = mat(27u, mat(18u, c));
+    }
+    img.v[s] = c.x;
+    img.v[pc.plane + s] = c.y;
+    img.v[2u * pc.plane + s] = c.z;
+}
