@@ -83,9 +83,23 @@ int main(int argc, char **argv)
         return 2;
     }
     const size_t n = (size_t)a.w * a.h;
+    /* TIFFDIFF_INGAMUT=1: skip pixels with a channel of a outside [0, 1] */
+    const int ingamut = getenv("TIFFDIFF_INGAMUT") != NULL;
+    size_t skipped = 0;
     double maxd = 0, sum[3] = {0, 0, 0}, sq[3] = {0, 0, 0}, mx[3] = {0, 0, 0};
     size_t over[3] = {0, 0, 0}, nan = 0;
     for (size_t i = 0; i < n; ++i) {
+        if (ingamut) {
+            int out = 0;
+            for (int c = 0; c < 3; ++c) {
+                float v = a.px[i * 3 + c];
+                out |= !(v >= 0.f && v <= 1.f);
+            }
+            if (out) {
+                ++skipped;
+                continue;
+            }
+        }
         for (int c = 0; c < 3; ++c) {
             float va = a.px[i * 3 + c], vb = b.px[i * 3 + c];
             if (isnan(va) != isnan(vb)) {
@@ -129,6 +143,10 @@ int main(int argc, char **argv)
         if (mx[c] > maxd) {
             maxd = mx[c];
         }
+    }
+    if (ingamut) {
+        printf("skipped out of gamut: %zu (%.2f%%)\n", skipped,
+               100.0 * skipped / n);
     }
     if (nan) {
         printf("NaN mismatches: %zu\n", nan);

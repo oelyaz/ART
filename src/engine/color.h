@@ -60,6 +60,12 @@ public:
      * specular highlights) fall back to evaluating PQ_inv directly. */
     static float jzazbzPQInvMax() { return 0.04f; }
 
+    /* The tables behind xyz2jzazbz's PQ (over [0, 1]) and jzazbz2xyz's
+     * PQ_inv (over [0, jzazbzPQInvMax()]), for the device kernels that must
+     * match them. */
+    static const LUTf &jzazbzPQTable() { return jzazbz_pq_; }
+    static const LUTf &jzazbzPQInvTable() { return jzazbz_pq_inv_; }
+
 
     // Wikipedia sRGB: Unlike most other RGB color spaces, the sRGB gamma cannot
     // be expressed as a single numerical value. The overall gamma is

@@ -32,8 +32,110 @@
 #include "gauss.h"
 #include "masks.h"
 #include "sleef.h"
+#include "gpu/stage.h"
 
 namespace art { namespace engine {
+
+namespace {
+
+#ifdef ART_USE_VULKAN
+
+struct CCPC {
+    unsigned int w, h, stride, plane;
+    int mode;
+    unsigned int region, has_mask;
+};
+
+constexpr int CC_HEADER = 24;
+constexpr int CC_REGION = 32;
+
+std::vector<float> lut_samples(const LUTf &lut)
+{
+    std::vector<float> ret(65536);
+    for (int i = 0; i < 65536; ++i) {
+        ret[i] = lut[i];
+    }
+    return ret;
+}
+
+/* The regions `active` of colorCorrection() on the device; `prm` is laid out
+ * as cc_apply.comp describes.  Lmask and abmask are null when every mask is
+ * trivial (all ones).  `jz`: some active region works in JzAzBz. */
+bool color_correction_gpu(Imagefloat *rgb, const std::vector<float> &prm,
+                          const std::vector<int> &active, bool jz,
+                          std::vector<array2D<float>> *Lmask,
+                          std::vector<array2D<float>> *abmask,
+                          gpu::Context *ctx, gpu::BufferPool *pool)
+{
+    gpu::StageRun run(rgb, ctx, pool, "colorCorrection");
+    if (!run.ok() || !gpu::rgbOrYuv(rgb->mode())) {
+        return false;
+    }
+    const int W = run.width();
+    const int H = run.height();
+    const gpu::ImageLayout &l = run.layout();
+    gpu::Buffer *p = run.upload(prm);
+    gpu::Buffer *dummy = run.scratch(4);
+    if (!p || !dummy) {
+        return false;
+    }
+    gpu::Buffer *pq = dummy;
+    gpu::Buffer *pqi = dummy;
+    if (jz) {
+        static const std::vector<float> pq_t =
+            lut_samples(Color::jzazbzPQTable());
+        static const std::vector<float> pqi_t =
+            lut_samples(Color::jzazbzPQInvTable());
+        pq = run.upload(pq_t);
+        pqi = run.upload(pqi_t);
+        if (!pq || !pqi) {
+            return false;
+        }
+    }
+    const bool has_mask = Lmask && abmask;
+    std::vector<gpu::Buffer *> lm(active.size(), dummy);
+    std::vector<gpu::Buffer *> abm(active.size(), dummy);
+    if (has_mask) {
+        for (size_t k = 0; k < active.size(); ++k) {
+            const int i = active[k];
+            lm[k] = run.upload(static_cast<float *>((*Lmask)[i]),
+                               size_t(W) * H);
+            abm[k] = run.upload(static_cast<float *>((*abmask)[i]),
+                                size_t(W) * H);
+            if (!lm[k] || !abm[k]) {
+                return false;
+            }
+        }
+    }
+    if (active.empty()) {
+        return run.commit(rgb->mode());
+    }
+    gpu::Pass *pass = run.reserve(active.size());
+    if (!pass) {
+        return false;
+    }
+    int mode = gpu::modeCode(rgb->mode());
+    for (size_t k = 0; k < active.size(); ++k) {
+        CCPC pc{l.w, l.h, l.stride, l.plane, mode,
+                static_cast<unsigned int>(active[k]),
+                has_mask ? 1u : 0u};
+        std::vector<gpu::Pass::Binding> b{
+            gpu::Pass::Binding(&run.image(), true),
+            gpu::Pass::Binding(p, false),
+            gpu::Pass::Binding(lm[k], false),
+            gpu::Pass::Binding(abm[k], false),
+            gpu::Pass::Binding(pq, false), gpu::Pass::Binding(pqi, false)};
+        if (!pass->dispatch2D("cc_apply", b, &pc, sizeof(pc), W, H)) {
+            return false;
+        }
+        mode = gpu::modeCode(Imagefloat::Mode::YUV);
+    }
+    return run.commit(Imagefloat::Mode::YUV);
+}
+
+#endif // ART_USE_VULKAN
+
+} // namespace
 
 bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
 {
@@ -52,14 +154,6 @@ bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
                 ->getCurrSubscriber()
                 ->getPipetteBufferType() == art::utils::BT_SINGLEPLANE_FLOAT) {
         editWhatever = pipetteBuffer->getSinglePlaneBuffer();
-    }
-
-    if (eid == art::utils::EUID_Masks_DE1) {
-        if (getDeltaEColor(rgb, deltaE.x, deltaE.y, offset_x, offset_y,
-                           full_width, full_height, scale, deltaE.size,
-                           deltaE.L, deltaE.C, deltaE.H)) {
-            deltaE.ok = true;
-        }
     }
 
     if ((eid == art::utils::EUID_ColorCorrection_Wheel ||
@@ -85,6 +179,43 @@ bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
                      art::utils::EUID_CTL_REGION_SHIFT;
         ctl_curve = art::utils::ctlEditCurve(eid);
     }
+
+    const int n = params->colorcorrection.regions.size();
+    int show_mask_idx = params->colorcorrection.showMask;
+    if (show_mask_idx >= n ||
+        (cur_pipeline !=
+         Pipeline::PREVIEW /*&& cur_pipeline != Pipeline::OUTPUT*/)) {
+        show_mask_idx = -1;
+    }
+
+    // the device path covers everything but the pipettes, the mask preview
+    // and the LUT regions
+    bool try_gpu = false;
+#ifdef ART_USE_VULKAN
+    try_gpu = params->colorcorrection.enabled && !editWhatever && !imgbuf &&
+              !ctlbuf && eid != art::utils::EUID_Masks_DE1 &&
+              show_mask_idx < 0 && getGPUContext() &&
+              gpu::rgbOrYuv(rgb->mode());
+    for (int i = 0; try_gpu && i < n; ++i) {
+        if (params->colorcorrection.masks[i].enabled &&
+            params->colorcorrection.regions[i].mode ==
+                ColorCorrectionParams::Mode::LUT) {
+            try_gpu = false;
+        }
+    }
+#endif
+    if (!try_gpu) {
+        rgb->syncCpuForWrite();
+    }
+
+    if (eid == art::utils::EUID_Masks_DE1) {
+        if (getDeltaEColor(rgb, deltaE.x, deltaE.y, offset_x, offset_y,
+                           full_width, full_height, scale, deltaE.size,
+                           deltaE.L, deltaE.C, deltaE.H)) {
+            deltaE.ok = true;
+        }
+    }
+
     if (ctlbuf) {
         // zero everything: pixels not covered by the LUT of the selected
         // region (or if the tool/region is disabled) must not show a marker
@@ -251,23 +382,29 @@ bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
         }
     }
 
-    const int n = params->colorcorrection.regions.size();
-    int show_mask_idx = params->colorcorrection.showMask;
-    if (show_mask_idx >= n ||
-        (cur_pipeline !=
-         Pipeline::PREVIEW /*&& cur_pipeline != Pipeline::OUTPUT*/)) {
-        show_mask_idx = -1;
-    }
-
     std::vector<array2D<float>> abmask(n);
     std::vector<array2D<float>> Lmask(n);
 
-    if (!generateMasks(
+    const auto gen_masks = [&]() -> bool {
+        return generateMasks(
             rgb, "colorcorrection", linked_mask_mgr_,
             params->colorcorrection.masks, offset_x, offset_y, full_width,
             full_height, scale, multiThread, show_mask_idx, &Lmask, &abmask,
-            cur_pipeline == Pipeline::NAVIGATOR ? plistener : nullptr)) {
-        return true; // show mask is active, nothing more to do
+            cur_pipeline == Pipeline::NAVIGATOR ? plistener : nullptr);
+    };
+    // with trivial masks the device path needs none, and the CPU path
+    // generates them only if it ends up running
+    bool have_masks = false;
+    if (!try_gpu ||
+        !masksAreTrivial(params->colorcorrection.masks, linked_mask_mgr_,
+                         "colorcorrection")) {
+        if (try_gpu) {
+            rgb->syncCpu();
+        }
+        if (!gen_masks()) {
+            return true; // show mask is active, nothing more to do
+        }
+        have_masks = true;
     }
 
     float abca[n];
@@ -459,6 +596,59 @@ bool ImProcFunctions::colorCorrection(Imagefloat *rgb)
     const float fR = max_ws / ws[1][0];
     const float fG = max_ws / ws[1][1];
     const float fB = max_ws / ws[1][2];
+
+#ifdef ART_USE_VULKAN
+    if (try_gpu) {
+        std::vector<float> prm(CC_HEADER + CC_REGION * n, 0.f);
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                prm[3 * i + j] = ws[i][j];
+                prm[9 + 3 * i + j] = iws[i][j];
+            }
+        }
+        prm[18] = fR;
+        prm[19] = fG;
+        prm[20] = fB;
+        std::vector<int> active;
+        bool jz = false;
+        for (int i = 0; i < n; ++i) {
+            if (!params->colorcorrection.masks[i].enabled) {
+                continue;
+            }
+            active.push_back(i);
+            float *r = &prm[CC_HEADER + CC_REGION * i];
+            for (int c = 0; c < 3; ++c) {
+                r[c] = rslope[i][c];
+                r[3 + c] = roffset[i][c];
+                r[6 + c] = rpower[i][c];
+                r[9 + c] = rpivot[i][c];
+                r[12 + 2 * c] = rcompression[i][c][0];
+                r[13 + 2 * c] = rcompression[i][c][1];
+            }
+            r[18] = rs[i];
+            r[19] = rsout[i];
+            r[20] = abca[i];
+            r[21] = abcb[i];
+            r[22] = rhs[i];
+            r[23] = hslgamma[i];
+            r[24] = rgbmode[i];
+            r[25] = enabled[i];
+            r[26] = jzazbz[i];
+            jz = jz || jzazbz[i];
+            r[27] = hsl[i];
+        }
+        if (color_correction_gpu(rgb, prm, active, jz,
+                                 have_masks ? &Lmask : nullptr,
+                                 have_masks ? &abmask : nullptr,
+                                 getGPUContext(), getGPUPool())) {
+            return false;
+        }
+        rgb->syncCpuForWrite();
+        if (!have_masks) {
+            gen_masks();
+        }
+    }
+#endif
 
     const auto CDL = [&](int region, float &Y, float &u, float &v) -> void {
         const float *slope = rslope[region];

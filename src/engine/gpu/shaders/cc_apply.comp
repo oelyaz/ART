@@ -1,0 +1,377 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// One region of ImProcFunctions::colorCorrection (ipcolorcorrection.cc), the
+// CDL lambda and its mask blend, in place on the resident image.  The image
+// is read in `mode` (0 = RGB, 1 = YUV) and written in YUV mode
+// (g = Y, b = u, r = v).
+//
+// prm layout (floats): ws rows [0, 9), iws rows [9, 18), fR fG fB [18, 21),
+// then REGION_SIZE floats per region:
+//   0 slope[3]  3 offset[3]  6 power[3]  9 pivot[3]  12 compression[3][2]
+//   18 saturation  19 outsaturation  20 abca  21 abcb  22 hueshift
+//   23 hslgamma  24 rgbmode  25 enabled  26 jzazbz  27 hsl
+
+#include "include/jzazbz.glsl"
+
+layout(local_size_x_id = 0, local_size_y_id = 1) in;
+layout(constant_id = 0) const uint LX = 16;
+layout(constant_id = 1) const uint LY = 16;
+
+layout(std430, set = 0, binding = 0) buffer Img { float v[]; } img;
+layout(std430, set = 0, binding = 1) readonly buffer Prm { float v[]; } prm;
+layout(std430, set = 0, binding = 2) readonly buffer LMask { float v[]; } lmask;
+layout(std430, set = 0, binding = 3) readonly buffer ABMask { float v[]; } abmask;
+// Color::jzazbzPQTable() and jzazbzPQInvTable(), 65536 samples each
+layout(std430, set = 0, binding = 4) readonly buffer PQT { float v[]; } pqt;
+layout(std430, set = 0, binding = 5) readonly buffer PQI { float v[]; } pqi;
+
+layout(push_constant) uniform PC {
+    uint w;
+    uint h;
+    uint stride;
+    uint plane;
+    int mode;
+    uint region;
+    uint has_mask;
+} pc;
+
+const float PI = 3.14159265358979323846;
+const uint REGION_SIZE = 32u;
+const float PQ_INV_MAX = 0.04;   // Color::jzazbzPQInvMax()
+
+// LUTf::operator[](float) of a table of 65536 samples without clipping
+float lut_pq(float index)
+{
+    uint i = min(uint(index), 65534u);
+    float a = pqt.v[i];
+    return a + (pqt.v[i + 1u] - a) * (index - float(i));
+}
+
+float lut_pqi(float index)
+{
+    uint i = min(uint(index), 65534u);
+    float a = pqi.v[i];
+    return a + (pqi.v[i + 1u] - a) * (index - float(i));
+}
+
+float get_PQ(float x)
+{
+    return (x >= 0.0 && x <= 1.0) ? lut_pq(x * 65535.0) : PQ(x);
+}
+
+float get_PQ_inv(float x)
+{
+    return (x >= 0.0 && x <= PQ_INV_MAX) ? lut_pqi(x * (65535.0 / PQ_INV_MAX))
+                                         : PQ_inv(x);
+}
+
+vec3 ws0, ws1, ws2, iws0, iws1, iws2;
+uint base;
+
+float P(uint i) { return prm.v[base + i]; }
+
+vec3 yuv2rgb(float Y, float u, float v)
+{
+    float b = Y - u;
+    float r = v + Y;
+    float g = (Y - r * ws1.x - b * ws1.z) / ws1.y;
+    return vec3(r, g, b);
+}
+
+void rgb2yuv(vec3 c, out float Y, out float u, out float v)
+{
+    Y = dot(ws1, c);
+    u = Y - c.z;
+    v = c.x - Y;
+}
+
+// Color::yuv2hsl / hsl2yuv: h = atan2(u, v), s = |(u, v)|
+void uv2hs(float u, float v, out float h, out float s)
+{
+    s = sqrt(u * u + v * v);
+    h = (u == 0.0 && v == 0.0) ? 0.0 : atan(u, v);
+}
+
+void hs2uv(float h, float s, out float u, out float v)
+{
+    u = s * sin(h);
+    v = s * cos(h);
+}
+
+// Color::rgb2hsl, input on the 65535 scale, h in [0, 1]
+vec3 rgb2hsl(vec3 c)
+{
+    c /= 65535.0;
+    float m = min(c.r, min(c.g, c.b));
+    float M = max(c.r, max(c.g, c.b));
+    float C = M - m;
+    float l = (M + m) * 0.5;
+    if (C < 0.00001 && C > -0.00001) {
+        return vec3(0.0, 0.0, l);
+    }
+    float s = l <= 0.5 ? C / (M + m) : C / (2.0 - M - m);
+    float h;
+    if (c.r == M) {
+        h = (c.g - c.b) / C;
+    } else if (c.g == M) {
+        h = 2.0 + (c.b - c.r) / C;
+    } else {
+        h = 4.0 + (c.r - c.g) / C;
+    }
+    h /= 6.0;
+    if (h < 0.0) {
+        h += 1.0;
+    }
+    if (h > 1.0) {
+        h -= 1.0;
+    }
+    return vec3(h, s, l);
+}
+
+float hue2rgb(float p, float q, float t)
+{
+    if (t < 0.0) {
+        t += 6.0;
+    } else if (t > 6.0) {
+        t -= 6.0;
+    }
+    if (t < 1.0) {
+        return p + (q - p) * t;
+    } else if (t < 3.0) {
+        return q;
+    } else if (t < 4.0) {
+        return p + (q - p) * (4.0 - t);
+    }
+    return p;
+}
+
+// Color::hsl2rgb, output on the 65535 scale
+vec3 hsl2rgb(float h, float s, float l)
+{
+    if (s == 0.0) {
+        return vec3(65535.0 * l);
+    }
+    float m2 = l <= 0.5 ? l * (1.0 + s) : l + s - l * s;
+    float m1 = 2.0 * l - m2;
+    return 65535.0 * vec3(hue2rgb(m1, m2, h * 6.0 + 2.0),
+                          hue2rgb(m1, m2, h * 6.0),
+                          hue2rgb(m1, m2, h * 6.0 - 2.0));
+}
+
+// Color::rgb2jzazbz / jzazbz2rgb, RGB in [0, 1]
+vec3 rgb2jzazbz(vec3 rgb)
+{
+    vec3 xyz = vec3(dot(ws0, rgb), dot(ws1, rgb), dot(ws2, rgb));
+    vec3 d = vec3(0.9555766 * xyz.x - 0.0230393 * xyz.y + 0.0631636 * xyz.z,
+                  -0.0282895 * xyz.x + 1.0099416 * xyz.y + 0.0210077 * xyz.z,
+                  0.0122982 * xyz.x - 0.0204830 * xyz.y + 1.3299098 * xyz.z);
+    float Lp = get_PQ(0.674207838 * d.x + 0.382799340 * d.y - 0.047570458 * d.z);
+    float Mp = get_PQ(0.149284160 * d.x + 0.739628340 * d.y + 0.083327300 * d.z);
+    float Sp = get_PQ(0.070941080 * d.x + 0.174768000 * d.y + 0.670970020 * d.z);
+    float Iz = 0.5 * (Lp + Mp);
+    float az = 3.524000 * Lp - 4.066708 * Mp + 0.542708 * Sp;
+    float bz = 0.199076 * Lp + 1.096799 * Mp - 1.295875 * Sp;
+    float Jz = (0.44 * Iz) / (1.0 - 0.56 * Iz) - 1.6295499532821566e-11;
+    return vec3(Jz, az, bz);
+}
+
+vec3 jzazbz2rgb(float Jz, float az, float bz)
+{
+    Jz = Jz + 1.6295499532821566e-11;
+    float Iz = Jz / (0.44 + 0.56 * Jz);
+    float L = get_PQ_inv(Iz + 1.386050432715393e-1 * az + 5.804731615611869e-2 * bz);
+    float M = get_PQ_inv(Iz - 1.386050432715393e-1 * az - 5.804731615611891e-2 * bz);
+    float S = get_PQ_inv(Iz - 9.601924202631895e-2 * az - 8.118918960560390e-1 * bz);
+    vec3 xyz = vec3(1.661373055774069 * L - 9.145230923250668e-01 * M + 2.313620767186147e-01 * S,
+                    -3.250758740427037e-01 * L + 1.571847038366936 * M - 2.182538318672940e-01 * S,
+                    -9.098281098284756e-02 * L - 3.127282905230740e-01 * M + 1.522766561305260 * S);
+    vec3 d = vec3(1.0478112 * xyz.x + 0.0228866 * xyz.y - 0.0501270 * xyz.z,
+                  0.0295424 * xyz.x + 0.9904844 * xyz.y - 0.0170491 * xyz.z,
+                  -0.0092345 * xyz.x + 0.0150436 * xyz.y + 0.7521316 * xyz.z);
+    return vec3(dot(iws0, d), dot(iws1, d), dot(iws2, d));
+}
+
+// yuv2jzazbz of colorCorrection: (Y, u, v) -> (Jz, bz, az)
+void yuv2jz(inout float Y, inout float u, inout float v)
+{
+    vec3 j = rgb2jzazbz(yuv2rgb(Y, u, v) / 65535.0);
+    Y = j.x;
+    v = j.y;
+    u = j.z;
+}
+
+// jzazbz2yuv of colorCorrection: (Jz, bz, az) -> (Y, u, v)
+void jz2yuv(inout float Y, inout float u, inout float v)
+{
+    vec3 c = jzazbz2rgb(Y, v, u) * 65535.0;
+    rgb2yuv(c, Y, u, v);
+}
+
+// pow_F of sleef: exp(y log(x)), only reached with x > 0
+float powF(float x, float y)
+{
+    return exp(y * log(x));
+}
+
+float cdl1(float x, uint c)
+{
+    float slope = P(c), offset = P(3u + c), power = P(6u + c),
+          pivot = P(9u + c);
+    float c0 = P(12u + 2u * c), c1 = P(13u + 2u * c);
+    x = x * slope + offset / 2.0;
+    if (x > 0.0) {
+        x = pivot != 1.0 ? powF(x / pivot, power) * pivot : powF(x, power);
+        if (c0 != 0.0) {
+            x = log(x * c0 + 1.0) / c1;
+        }
+    } else {
+        x = 0.0;
+    }
+    return x;
+}
+
+void CDL(inout float Y, inout float u, inout float v)
+{
+    float saturation = P(18u), outsaturation = P(19u), abca = P(20u),
+          abcb = P(21u), hueshift = P(22u), hslgamma = P(23u);
+    int rgbmode = int(P(24u));
+    bool enabled = P(25u) != 0.0, jz = P(26u) != 0.0, hsl = P(27u) != 0.0;
+
+    if (hueshift != 0.0) {
+        if (hsl) {
+            vec3 q = rgb2hsl(yuv2rgb(Y, u, v));
+            float h = q.x * 2.0 * PI + hueshift;
+            h /= 2.0 * PI;
+            if (h < 0.0) {
+                h += 1.0;
+            } else if (h > 1.0) {
+                h -= 1.0;
+            }
+            rgb2yuv(hsl2rgb(h, q.y, q.z), Y, u, v);
+        } else {
+            if (jz) {
+                yuv2jz(Y, u, v);
+            }
+            float h, s;
+            uv2hs(u, v, h, s);
+            hs2uv(h + hueshift, s, u, v);
+            if (jz) {
+                jz2yuv(Y, u, v);
+            }
+        }
+    }
+
+    if (rgbmode != 0) {
+        if (saturation != 1.0) {
+            u *= saturation;
+            v *= saturation;
+        }
+        if (enabled) {
+            vec3 c = yuv2rgb(Y, u, v);
+            bool use_gamma = hsl && hslgamma != 1.0;
+            for (uint i = 0u; i < 3u; ++i) {
+                float x = c[i] / 65535.0;
+                if (use_gamma && x > 0.0) {
+                    x = powF(x, 1.0 / hslgamma);
+                }
+                x = cdl1(x, i);
+                if (use_gamma && x > 0.0) {
+                    x = powF(x, hslgamma);
+                }
+                c[i] = x * 65535.0;
+            }
+            if (rgbmode != 2) {
+                rgb2yuv(c, Y, u, v);
+            } else {
+                vec3 o = yuv2rgb(Y, u, v);
+                vec3 f = vec3(prm.v[18], prm.v[19], prm.v[20]);
+                float Y1 = dot(ws1, o + (c - o) * f);
+                if (Y > 0.0) {
+                    float k = Y1 / Y;
+                    u *= k;
+                    v *= k;
+                }
+                Y = Y1;
+            }
+        }
+        float f = max(Y, 0.0);
+        u += f * abcb;
+        v += f * abca;
+        if (outsaturation != 1.0) {
+            u *= outsaturation;
+            v *= outsaturation;
+        }
+    } else {
+        if (enabled) {
+            float YY = cdl1(Y / 65535.0, 0u) * 65535.0;
+            if (Y > 0.0) {
+                float k = YY / Y;
+                u *= k;
+                v *= k;
+            }
+            Y = YY;
+        }
+        if (jz) {
+            yuv2jz(Y, u, v);
+        }
+        if (saturation != 1.0) {
+            u *= saturation;
+            v *= saturation;
+        }
+        float f = max(Y, 0.0);
+        u += f * abcb;
+        v += f * abca;
+        if (outsaturation != 1.0) {
+            u *= outsaturation;
+            v *= outsaturation;
+        }
+        if (jz) {
+            jz2yuv(Y, u, v);
+        }
+    }
+}
+
+void main()
+{
+    uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.w || g.y >= pc.h) {
+        return;
+    }
+    ws0 = vec3(prm.v[0], prm.v[1], prm.v[2]);
+    ws1 = vec3(prm.v[3], prm.v[4], prm.v[5]);
+    ws2 = vec3(prm.v[6], prm.v[7], prm.v[8]);
+    iws0 = vec3(prm.v[9], prm.v[10], prm.v[11]);
+    iws1 = vec3(prm.v[12], prm.v[13], prm.v[14]);
+    iws2 = vec3(prm.v[15], prm.v[16], prm.v[17]);
+    base = 24u + pc.region * REGION_SIZE;
+
+    uint s = g.y * pc.stride + g.x;
+    float r = img.v[s], gg = img.v[pc.plane + s], b = img.v[2u * pc.plane + s];
+    float Y, u, v;
+    if (pc.mode == 0) {
+        rgb2yuv(vec3(r, gg, b), Y, u, v);
+    } else {
+        Y = gg;
+        u = b;
+        v = r;
+    }
+
+    float blend = 1.0, lblend = 1.0;
+    if (pc.has_mask != 0u) {
+        uint p = g.y * pc.w + g.x;
+        blend = abmask.v[p];
+        lblend = lmask.v[p];
+    }
+    if (blend > 0.0 || lblend > 0.0) {
+        float Yn = Y, un = u, vn = v;
+        CDL(Yn, un, vn);
+        Y = mix(Y, Yn, lblend);
+        u = mix(u, un, blend);
+        v = mix(v, vn, blend);
+    }
+
+    img.v[s] = v;
+    img.v[pc.plane + s] = Y;
+    img.v[2u * pc.plane + s] = u;
+}

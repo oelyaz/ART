@@ -127,6 +127,7 @@ bool hasFullGPUStage(const char *op)
         "toneCurve",
         "toneEqualizer",
         "hslEqualizer",
+        "colorCorrection",
         nullptr,
     };
     for (int i = 0; ported[i]; ++i) {
