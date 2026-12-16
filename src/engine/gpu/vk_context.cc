@@ -221,6 +221,7 @@ Caps::Caps():
     subgroup_in_compute(false), push_descriptor(false),
     external_memory_host(false), min_imported_host_pointer_alignment(0),
     portability_subset(false), host_visible_device_local(false),
+    host_visible_device_local_bytes(0), memory_budget(false),
     unified_memory(false), device_local_bytes(0),
     is_software(false)
 {
@@ -236,18 +237,20 @@ Caps::Caps():
 
 Buffer::Buffer():
     buf_(VK_NULL_HANDLE), mem_(VK_NULL_HANDLE), mapped_(nullptr), size_(0),
-    coherent_(true), recorded_(false)
+    device_bytes_(0), coherent_(true), recorded_(false)
 {
 }
 
 Buffer::Buffer(Buffer &&o):
     buf_(o.buf_), mem_(o.mem_), mapped_(o.mapped_), size_(o.size_),
-    coherent_(o.coherent_), recorded_(o.recorded_)
+    device_bytes_(o.device_bytes_), coherent_(o.coherent_),
+    recorded_(o.recorded_)
 {
     o.buf_ = VK_NULL_HANDLE;
     o.mem_ = VK_NULL_HANDLE;
     o.mapped_ = nullptr;
     o.size_ = 0;
+    o.device_bytes_ = 0;
 }
 
 Buffer &Buffer::operator=(Buffer &&o)
@@ -258,12 +261,14 @@ Buffer &Buffer::operator=(Buffer &&o)
         mem_ = o.mem_;
         mapped_ = o.mapped_;
         size_ = o.size_;
+        device_bytes_ = o.device_bytes_;
         coherent_ = o.coherent_;
         recorded_ = o.recorded_;
         o.buf_ = VK_NULL_HANDLE;
         o.mem_ = VK_NULL_HANDLE;
         o.mapped_ = nullptr;
         o.size_ = 0;
+        o.device_bytes_ = 0;
         o.recorded_ = false;
     }
     return *this;
@@ -285,6 +290,7 @@ void Buffer::reset()
         mem_ = VK_NULL_HANDLE;
         mapped_ = nullptr;
         size_ = 0;
+        device_bytes_ = 0;
         return;
     }
     if (mapped_ && mem_ != VK_NULL_HANDLE) {
@@ -299,8 +305,10 @@ void Buffer::reset()
         vkFreeMemory(c->device(), mem_, nullptr);
         mem_ = VK_NULL_HANDLE;
         removeAllocation();
+        c->device_bytes_ -= device_bytes_;
     }
     size_ = 0;
+    device_bytes_ = 0;
 }
 
 void Buffer::flush(size_t offset, size_t len)
@@ -352,7 +360,8 @@ void Buffer::invalidate(size_t offset, size_t len)
 Context::Context():
     inst_(VK_NULL_HANDLE), pdev_(VK_NULL_HANDLE), dev_(VK_NULL_HANDLE),
     queue_(VK_NULL_HANDLE), queue_family_(0),
-    pipeline_cache_(VK_NULL_HANDLE), device_lost_(false)
+    pipeline_cache_(VK_NULL_HANDLE), device_lost_(false), device_bytes_(0),
+    max_device_bytes_(0)
 {
 }
 
@@ -652,7 +661,10 @@ void Context::queryCaps()
         if ((f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
             (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
             caps_.host_visible_device_local = true;
-            break;
+            caps_.host_visible_device_local_bytes = std::max(
+                caps_.host_visible_device_local_bytes,
+                (unsigned long long)mem_props_
+                    .memoryHeaps[mem_props_.memoryTypes[t].heapIndex].size);
         }
     }
     for (unsigned int h = 0; h < mem_props_.memoryHeapCount; ++h) {
@@ -661,6 +673,16 @@ void Context::queryCaps()
             mem_props_.memoryHeaps[h].size > caps_.device_local_bytes) {
             caps_.device_local_bytes = mem_props_.memoryHeaps[h].size;
         }
+    }
+
+    caps_.memory_budget = vkGetPhysicalDeviceMemoryProperties2 &&
+                          deviceHasExtension(pdev_, "VK_EXT_memory_budget");
+    {
+        unsigned long long mb = 0;
+        if (const char *v = std::getenv("ART_GPU_MAX_VRAM_MB")) {
+            mb = std::strtoull(v, nullptr, 10);
+        }
+        max_device_bytes_ = mb ? (mb << 20) : caps_.device_local_bytes / 4 * 3;
     }
 
     // small integrated parts prefer smaller groups; keep variant count tiny,
@@ -725,6 +747,9 @@ bool Context::open(std::string &err)
     std::vector<const char *> dev_exts;
     if (deviceHasExtension(pdev_, "VK_KHR_portability_subset")) {
         dev_exts.push_back("VK_KHR_portability_subset");
+    }
+    if (deviceHasExtension(pdev_, "VK_EXT_memory_budget")) {
+        dev_exts.push_back("VK_EXT_memory_budget");
     }
 
     const float prio = 1.f;
@@ -909,6 +934,15 @@ Buffer Context::allocateBuffer(size_t bytes, const VkMemoryPropertyFlags *tiers,
                 continue;
             }
 
+            const bool counted =
+                !caps_.unified_memory &&
+                (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (counted &&
+                !deviceLocalRoom(mem_props_.memoryTypes[t].heapIndex,
+                                 req.size)) {
+                break;
+            }
+
             VkMemoryAllocateInfo ai;
             std::memset(&ai, 0, sizeof(ai));
             ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -919,6 +953,10 @@ Buffer Context::allocateBuffer(size_t bytes, const VkMemoryPropertyFlags *tiers,
                 type_index = (int)t;
                 chosen = f;
                 addAllocation();
+                if (counted) {
+                    b.device_bytes_ = req.size;
+                    device_bytes_ += req.size;
+                }
             }
             break;    // first matching type per tier, win or lose
         }
@@ -988,7 +1026,42 @@ bool Context::hostVisibleDeviceLocalWanted() const
         const char *v = std::getenv("ART_GPU_HOST_VISIBLE_DEVICE_LOCAL");
         return (v && *v) ? (std::strcmp(v, "0") != 0 ? 1 : 0) : -1;
     }();
-    return forced < 0 || forced == 1;
+    if (forced >= 0) {
+        return forced == 1;
+    }
+    /* Without resizable BAR the window is ~256 MB and every program on the
+     * GPU shares it (a browser's video decoder and compositor included):
+     * filling it made hardware acceleration fail elsewhere while ART ran. */
+    return caps_.unified_memory ||
+           caps_.host_visible_device_local_bytes * 2 >= caps_.device_local_bytes;
+}
+
+/* Whether `bytes` more of device-local memory fits: under ART's own cap, and,
+ * where VK_EXT_memory_budget says how much the driver can give this process,
+ * with headroom left for the other programs on the GPU.  A refusal makes the
+ * op fall back to the CPU, which is slower but never breaks them. */
+bool Context::deviceLocalRoom(unsigned int heap, unsigned long long bytes)
+{
+    const unsigned long long own = device_bytes_;
+    bool ok = own + bytes <= max_device_bytes_;
+    if (ok && caps_.memory_budget && heap < VK_MAX_MEMORY_HEAPS) {
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT mb;
+        std::memset(&mb, 0, sizeof(mb));
+        mb.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+        VkPhysicalDeviceMemoryProperties2 p2;
+        std::memset(&p2, 0, sizeof(p2));
+        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+        p2.pNext = &mb;
+        vkGetPhysicalDeviceMemoryProperties2(pdev_, &p2);
+        const unsigned long long budget = mb.heapBudget[heap];
+        const unsigned long long reserve = std::max<unsigned long long>(
+            mem_props_.memoryHeaps[heap].size / 8, 512ull << 20);
+        ok = budget > reserve && mb.heapUsage[heap] + bytes <= budget - reserve;
+    }
+    if (!ok) {
+        logOnce("GPU: video memory budget reached; this step uses the CPU");
+    }
+    return ok;
 }
 
 Buffer Context::createBuffer(size_t bytes, HostMemoryMode mode)

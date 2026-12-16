@@ -23,6 +23,7 @@
 #include "vk_api.h"
 #include "../noncopyable.h"
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <memory>
@@ -63,6 +64,10 @@ struct Caps {
     * with it), so this is true on an RTX 4500 Ada too.  It says only that
     * mapping device memory is *possible*, not that it is cheap. */
     bool host_visible_device_local;
+    /* Size of the heap behind that type: ~256 MB without resizable BAR. */
+    unsigned long long host_visible_device_local_bytes;
+    /* VK_EXT_memory_budget is enabled (see Context::deviceLocalRoom). */
+    bool memory_budget;
 
     /* True when device memory really is system memory, i.e. the device is not
     * discrete.  This is the one to branch on when deciding whether mapping
@@ -115,6 +120,7 @@ private:
     VkDeviceMemory mem_;
     void *mapped_;
     size_t size_;
+    size_t device_bytes_;   // counted in Context::device_bytes_
     bool coherent_;
 
     /* Set while some Pass has recorded a binding to this buffer but has not
@@ -272,6 +278,8 @@ private:
     void loadPipelineCacheFromDisk();
     Buffer allocateBuffer(size_t bytes, const VkMemoryPropertyFlags *tiers,
                           int n_tiers);
+    bool deviceLocalRoom(unsigned int heap, unsigned long long bytes);
+    friend class Buffer;
 
     VkInstance inst_;
     VkPhysicalDevice pdev_;
@@ -289,6 +297,10 @@ private:
     std::mutex pool_mutex_;
     std::vector<VkCommandPool> pools_;   // owned, for teardown
     bool device_lost_;
+    /* Device-local memory held by this process's buffers, and the most it
+     * may hold (ART_GPU_MAX_VRAM_MB, default 3/4 of the heap). */
+    std::atomic<unsigned long long> device_bytes_;
+    unsigned long long max_device_bytes_;
 };
 
 /* Empty when Context::get() succeeded or the GPU is deliberately off. */
