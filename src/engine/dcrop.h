@@ -136,6 +136,7 @@ private:
         CropParams crop;
     };
     std::vector<Shown> shown_;
+    bool cacheable();
     bool showCached(int wx, int wy, int ww, int wh, int ws);
     void keepShown(int wx, int wy, int ww, int wh, int ws, const Image8 *img,
                    const Image8 *imgtrue);

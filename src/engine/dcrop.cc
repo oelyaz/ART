@@ -629,10 +629,18 @@ void Crop::updateImpl(int todo)
     }
 }
 
+bool Crop::cacheable()
+{
+    // what a pipette, a tool that tweaks the params while it is edited (spot
+    // removal) or the sharpening mask shows is not the plain rendering
+    return PipetteBuffer::getEditID() == art::utils::EUID_None &&
+           !parent->sharpMask && !parent->tweakOperator;
+}
+
+
 bool Crop::showCached(int wx, int wy, int ww, int wh, int ws)
 {
-    if (PipetteBuffer::getEditID() != art::utils::EUID_None ||
-        parent->sharpMask) {
+    if (!cacheable()) {
         return false;
     }
     for (size_t i = 0; i < shown_.size(); ++i) {
@@ -661,6 +669,10 @@ void Crop::keepShown(int wx, int wy, int ww, int wh, int ws, const Image8 *img,
                      const Image8 *imgtrue)
 {
     constexpr size_t max_kept = 4;
+    if (!cacheable()) {
+        shown_.clear();
+        return;
+    }
     const uint64_t gen = parent->renderGen_;
     shown_.erase(std::remove_if(shown_.begin(), shown_.end(),
                                 [&](const Shown &e) {
