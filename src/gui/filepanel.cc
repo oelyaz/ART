@@ -228,6 +228,13 @@ art::engine::InitialImage *
 take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
                bool raw, int *err, art::engine::ProgressListener *pl);
 
+// ART_NO_PRELOAD=1 turns preloading off, for A/B measurements
+bool preload_enabled()
+{
+    static const bool off = g_getenv("ART_NO_PRELOAD") != nullptr;
+    return !off;
+}
+
 } // namespace
 
 FilePanel::~FilePanel()
@@ -377,6 +384,22 @@ FileSelectionListener::Result FilePanel::fileSelected(Thumbnail *thm)
     pl->thm = thm;
     pendingLoads.push_back(pl);
     if (!options.tabbedUI) {
+        // the image being left is ready to be opened again: keep it until
+        // the neighbors of the next one are known (see preloadNeighbors())
+        auto img = preload_enabled() ? parent->epanel->getInitialImage()
+                                     : nullptr;
+        if (img) {
+            const Glib::ustring fn = parent->epanel->getFileName();
+            img->increaseRef();
+            auto p = std::make_shared<Preload>();
+            p->img = img;
+            p->started = p->done = true;
+            auto it = preloads_.find(fn);
+            if (it != preloads_.end()) {
+                it->second->drop();
+            }
+            preloads_[fn] = p;
+        }
         parent->epanel->close();
     }
     pendingLoadMutex.unlock();
@@ -433,9 +456,7 @@ take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
 void FilePanel::preloadNeighbors(const Glib::ustring &fname)
 {
     preload_conn_.disconnect();
-    // for A/B measurements
-    static const bool off = g_getenv("ART_NO_PRELOAD") != nullptr;
-    if (off) {
+    if (!preload_enabled()) {
         return;
     }
     // after the first rendering of fname has had the CPU for a while

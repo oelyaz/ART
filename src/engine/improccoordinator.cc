@@ -118,6 +118,12 @@ ImProcCoordinator::~ImProcCoordinator()
         delete toDel[i];
     }
 
+    // for a processor that opens the image again (see preload())
+    if (denoiseInfoStore.valid) {
+        imgsrc->preloadedDenoiseInfo =
+            std::make_shared<ImProcFunctions::DenoiseInfoStore>(
+                denoiseInfoStore);
+    }
     imgsrc->decreaseRef();
 
     // updaterThreadStart.unlock();

@@ -67,6 +67,8 @@ public:
     ~EditorPanel() override;
 
     void open(Thumbnail *tmb, art::engine::InitialImage *isrc);
+    /** The image open in the editor, if any (owned by the processor). */
+    art::engine::InitialImage *getInitialImage() { return ipc ? isrc : nullptr; }
     void setAspect();
     void on_realize() override;
     void leftPaneButtonReleased(GdkEventButton *event);
