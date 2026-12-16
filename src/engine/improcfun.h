@@ -280,6 +280,11 @@ public:
                     const LensCorrection *pLCPMap = nullptr);
     double getTransformAutoFill(int oW, int oH,
                                 const LensCorrection *pLCPMap = nullptr);
+    /** The lens correction of the params for an oW x oH image (null if none
+     * or not found), as transform() uses it. */
+    std::unique_ptr<const LensCorrection>
+    getLensCorrection(const FramesMetaData *metadata, int oW, int oH,
+                      int rawRotationDeg);
     //----------------------------------------------------------------------
 
     class DeltaEData {

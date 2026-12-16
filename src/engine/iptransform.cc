@@ -582,14 +582,10 @@ bool ImProcFunctions::transCoord(int W, int H, int x, int y, int w, int h,
     return clipped;
 }
 
-void ImProcFunctions::transform(Imagefloat *original, Imagefloat *transformed,
-                                int cx, int cy, int sx, int sy, int oW, int oH,
-                                int fW, int fH, const FramesMetaData *metadata,
-                                int rawRotationDeg, bool highQuality)
+std::unique_ptr<const LensCorrection>
+ImProcFunctions::getLensCorrection(const FramesMetaData *metadata, int oW,
+                                   int oH, int rawRotationDeg)
 {
-    original->syncCpu();
-    transformed->syncCpuForWrite();
-
     double focalLen = metadata->getFocalLen();
     double focalLen35mm = metadata->getFocalLen35mm();
     float focusDist = metadata->getFocusDist();
@@ -624,10 +620,25 @@ void ImProcFunctions::transform(Imagefloat *original, Imagefloat *transformed,
                                                     params->lensProf.lcpFile));
         }
     }
+    return pLCPMap;
+}
+
+
+void ImProcFunctions::transform(Imagefloat *original, Imagefloat *transformed,
+                                int cx, int cy, int sx, int sy, int oW, int oH,
+                                int fW, int fH, const FramesMetaData *metadata,
+                                int rawRotationDeg, bool highQuality)
+{
+    original->syncCpu();
+    transformed->syncCpuForWrite();
+
+    std::unique_ptr<const LensCorrection> pLCPMap =
+        getLensCorrection(metadata, oW, oH, rawRotationDeg);
 
     if (needsCA() || scale == 1) {
         highQuality = true;
     }
+
     const bool needs_dist_rot_ca = needsCA() || needsDistortion() ||
                                    needsRotation() || params->lensProf.needed();
     const bool needs_luminance = needsVignetting();

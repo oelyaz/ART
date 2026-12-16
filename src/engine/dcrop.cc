@@ -741,7 +741,7 @@ namespace {
 
 bool check_need_larger_crop_for_transform(int fw, int fh, int x, int y, int w,
                                           int h, const ProcParams &params,
-                                          double &adjust)
+                                          bool lens_mapped, double &adjust)
 {
     if (x == 0 && y == 0 && w == fw && h == fh) {
         return false;
@@ -751,7 +751,9 @@ bool check_need_larger_crop_for_transform(int fw, int fh, int x, int y, int w,
         adjust = 1; // TODO -- ask PerspectiveCorrection the right value
         return true;
     } else if (params.lensProf.useDist && params.lensProf.needed()) {
-        adjust = 0.15;
+        // with the correction in transCoord(), only what lies between the
+        // points it maps along the edges is left to cover
+        adjust = lens_mapped ? 0.02 : 0.15;
         return true;
     }
 
@@ -811,13 +813,20 @@ bool Crop::setCropSizes(int rcx, int rcy, int rcw, int rch, int skip,
     orw = bw;
     orh = bh;
 
+    // the lens distortion moves pixels by up to several percent of the image
+    std::unique_ptr<const LensCorrection> lens;
+    if (parent->params.lensProf.useDist && parent->params.lensProf.needed()) {
+        lens = parent->ipf.getLensCorrection(
+            parent->imgsrc->getMetaData(), parent->fw, parent->fh,
+            parent->imgsrc->getRotateDegree());
+    }
     parent->ipf.transCoord(parent->fw, parent->fh, bx1, by1, bw, bh, orx, ory,
-                           orw, orh);
+                           orw, orh, -1, lens.get());
 
     double adjust = 0.f;
     if (check_need_larger_crop_for_transform(parent->fw, parent->fh, orx, ory,
                                              orw, orh, parent->params,
-                                             adjust)) {
+                                             bool(lens), adjust)) {
         // TODO - "adjust" is an estimate of the max distortion relative to the
         // image size. It is hardcoded to be 15% for lens distortion correction,
         // and 100% for perspective (because we don't know better yet -- ideally
