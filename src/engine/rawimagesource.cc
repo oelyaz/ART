@@ -990,10 +990,23 @@ void RawImageSource::getImage(const ColorTemp &ctemp, int tran,
     bool doHr =
         (hrenabled && hrp.hrmode == procparams::ExposureParams::HR_BLEND);
 
-    if (hrp.enabled &&
-        (hrp.hrmode == procparams::ExposureParams::HR_COLOR ||
-         hrp.hrmode == procparams::ExposureParams::HR_COLORSOFT)) {
+    const bool inpaint =
+        hrp.enabled && (hrp.hrmode == procparams::ExposureParams::HR_COLOR ||
+                        hrp.hrmode == procparams::ExposureParams::HR_COLORSOFT);
+    if (rgbSourceModified && demosaic_done_ &&
+        (!inpaint || inpaint_mode_ != int(hrp.hrmode) ||
+         inpaint_blur_ != hrp.hrblur)) {
+        // reconstructed for other settings, and kept by a demosaic() that
+        // returned early: start again from the demosaiced data
+        const DemosaicDone d = *demosaic_done_;
+        demosaic_done_.reset();
+        double contrast = d.contrast_in;
+        demosaic(d.raw, d.auto_contrast, contrast);
+    }
+    if (inpaint) {
         if (!rgbSourceModified) {
+            inpaint_mode_ = int(hrp.hrmode);
+            inpaint_blur_ = hrp.hrblur;
             if (hrp.hrmode == procparams::ExposureParams::HR_COLOR) {
                 HLRecovery_inpaint(hrp.hrblur);
             } else {
@@ -2175,7 +2188,8 @@ void RawImageSource::preprocess(const RAWParams &raw,
 void RawImageSource::demosaic(const RAWParams &raw, bool autoContrast,
                               double &contrastThreshold)
 {
-    if (demosaic_done_ && !rgbSourceModified && demosaic_done_->raw == raw &&
+    // highlights reconstructed in place are checked by getImage()
+    if (demosaic_done_ && demosaic_done_->raw == raw &&
         demosaic_done_->auto_contrast == autoContrast &&
         demosaic_done_->contrast_in == contrastThreshold &&
         demosaic_done_->border == border) {

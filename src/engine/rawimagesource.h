@@ -124,6 +124,10 @@ protected:
         int border;
     };
     std::unique_ptr<DemosaicDone> demosaic_done_;
+    // the highlight reconstruction that getImage() did in place in
+    // red/green/blue (valid while rgbSourceModified)
+    int inpaint_mode_ = -1;
+    double inpaint_blur_ = 0;
     float psRedBrightness[4];
     float psGreenBrightness[4];
     float psBlueBrightness[4];

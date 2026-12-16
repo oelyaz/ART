@@ -737,16 +737,6 @@ void ImProcCoordinator::preload(ImageSource *imgsrc, const ProcParams &params)
         if (store->valid) {
             imgsrc->preloadedDenoiseInfo = store;
         }
-        // its getImage() calls may have reconstructed the highlights in
-        // place, which the processor would undo with a demosaic of its own
-        if (imgsrc->isRGBSourceModified()) {
-            contrast = bayer ? rp.bayersensor.dualDemosaicContrast
-                             : rp.xtranssensor.dualDemosaicContrast;
-            imgsrc->demosaic(rp,
-                             bayer ? rp.bayersensor.dualDemosaicAutoContrast
-                                   : rp.xtranssensor.dualDemosaicAutoContrast,
-                             contrast);
-        }
     }
 }
 
