@@ -204,6 +204,9 @@ public:
 
     void openNextImage();
     void openPrevImage();
+    /** The images shown next to fname (not filtered out): up to n after it
+     * and n before it, the nearest first. */
+    std::vector<Thumbnail *> getNeighbors(const Glib::ustring &fname, int n);
     void copyProfile();
     void pasteProfile();
     void partPasteProfile();

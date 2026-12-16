@@ -25,6 +25,9 @@
 #include "rtwindow.h"
 #include "session.h"
 
+#include <condition_variable>
+#include <mutex>
+
 namespace art { namespace gui {
 using namespace utils;
 
@@ -162,9 +165,44 @@ FilePanel::FilePanel(): parent(nullptr), error(0), pane_pos_(-1)
     show_all();
 }
 
+struct FilePanel::Preload {
+    std::mutex mtx;
+    std::condition_variable cv;
+    art::engine::InitialImage *img = nullptr;
+    bool done = false;
+    bool dropped = false;
+
+    // no longer wanted: frees the image now, or when the load is over
+    void drop()
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        dropped = true;
+        if (img) {
+            img->decreaseRef();
+            img = nullptr;
+        }
+    }
+};
+
+namespace {
+
+// runs in the thread of a ProgressConnector, as InitialImage::load would
+art::engine::InitialImage *
+take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
+               bool raw, int *err, art::engine::ProgressListener *pl);
+
+} // namespace
+
 FilePanel::~FilePanel()
 {
     ShortcutsManager::getInstance()->unbindOwner(this);
+    preload_conn_.disconnect();
+    for (auto &e : preloads_) {
+        e.second->drop();
+    }
+    for (auto &t : preload_threads_) {
+        t.second.join();
+    }
 
     idle_register.destroy();
 
@@ -311,12 +349,106 @@ FileSelectionListener::Result FilePanel::fileSelected(Thumbnail *thm)
 
     ProgressConnector<art::engine::InitialImage *> *ld =
         new ProgressConnector<art::engine::InitialImage *>();
-    ld->startFunc(
-        sigc::bind(sigc::ptr_fun(&art::engine::InitialImage::load),
-                   thm->getFileName(), thm->getType() == FT_Raw, &error,
-                   parent->getProgressListener()),
-        sigc::bind(sigc::mem_fun(*this, &FilePanel::imageLoaded), thm, ld));
+    auto it = preloads_.find(thm->getFileName());
+    if (it != preloads_.end()) {
+        // decoded (or being decoded) already: wait for that instead
+        auto p = it->second;
+        preloads_.erase(it);
+        ld->startFunc(
+            sigc::bind(sigc::ptr_fun(&take_preloaded), p, thm->getFileName(),
+                       thm->getType() == FT_Raw, &error,
+                       parent->getProgressListener()),
+            sigc::bind(sigc::mem_fun(*this, &FilePanel::imageLoaded), thm, ld));
+    } else {
+        ld->startFunc(
+            sigc::bind(sigc::ptr_fun(&art::engine::InitialImage::load),
+                       thm->getFileName(), thm->getType() == FT_Raw, &error,
+                       parent->getProgressListener()),
+            sigc::bind(sigc::mem_fun(*this, &FilePanel::imageLoaded), thm, ld));
+    }
     return FileSelectionListener::Result::OK;
+}
+
+
+namespace {
+
+art::engine::InitialImage *
+take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
+               bool raw, int *err, art::engine::ProgressListener *pl)
+{
+    art::engine::InitialImage *img = nullptr;
+    {
+        std::unique_lock<std::mutex> lock(p->mtx);
+        p->cv.wait(lock, [&p]() { return p->done; });
+        std::swap(img, p->img);
+        p->dropped = true;
+    }
+    if (img) {
+        *err = 0;
+        return img;
+    }
+    return art::engine::InitialImage::load(fname, raw, err, pl);
+}
+
+} // namespace
+
+
+void FilePanel::preloadNeighbors(const Glib::ustring &fname)
+{
+    preload_conn_.disconnect();
+    // after the first rendering of fname has had the CPU for a while
+    preload_conn_ = Glib::signal_timeout().connect(
+        [this, fname]() -> bool {
+            const auto neighbors =
+                fileCatalog->fileBrowser->getNeighbors(fname, 1);
+            std::map<Glib::ustring, std::shared_ptr<Preload>> keep;
+            for (Thumbnail *t : neighbors) {
+                const Glib::ustring n = t->getFileName();
+                auto it = preloads_.find(n);
+                if (it != preloads_.end()) {
+                    keep[n] = it->second;
+                    preloads_.erase(it);
+                    continue;
+                }
+                auto p = std::make_shared<Preload>();
+                keep[n] = p;
+                const bool raw = t->getType() == FT_Raw;
+                preload_threads_.emplace_back(p, std::thread([p, n, raw]() {
+                    int err = 0;
+                    art::engine::InitialImage *img =
+                        art::engine::InitialImage::load(n, raw, &err, nullptr);
+                    std::lock_guard<std::mutex> lock(p->mtx);
+                    if (img && p->dropped) {
+                        img->decreaseRef();
+                        img = nullptr;
+                    }
+                    p->img = img;
+                    p->done = true;
+                    p->cv.notify_all();
+                }));
+            }
+            for (auto &e : preloads_) {
+                e.second->drop();
+            }
+            preloads_.swap(keep);
+            // forget the threads that are over
+            for (size_t i = 0; i < preload_threads_.size();) {
+                auto &p = *preload_threads_[i].first;
+                bool done;
+                {
+                    std::lock_guard<std::mutex> lock(p.mtx);
+                    done = p.done;
+                }
+                if (done) {
+                    preload_threads_[i].second.join();
+                    preload_threads_.erase(preload_threads_.begin() + i);
+                } else {
+                    ++i;
+                }
+            }
+            return false;
+        },
+        500);
 }
 
 bool FilePanel::addBatchQueueJobs(const std::vector<BatchQueueEntry *> &entries)
@@ -383,6 +515,7 @@ bool FilePanel::imageLoaded(Thumbnail *thm,
 #endif
                 }
                 epanel->open(pl->thm, pl->pc->returnValue());
+                preloadNeighbors(pl->thm->getFileName());
 
                 if (!(options.multiDisplayMode > 0)) {
                     parent->set_title_decorated(pl->thm->getFileName());
@@ -395,6 +528,7 @@ bool FilePanel::imageLoaded(Thumbnail *thm,
                 }
                 parent->epanel->open(pl->thm, pl->pc->returnValue());
                 parent->set_title_decorated(pl->thm->getFileName());
+                preloadNeighbors(pl->thm->getFileName());
             }
         } else {
             if (parent->epanel) {

@@ -29,6 +29,9 @@
 #include "progressconnector.h"
 #include "recentbrowser.h"
 #include <gtkmm.h>
+#include <map>
+#include <memory>
+#include <thread>
 
 namespace art { namespace gui {
 using namespace utils;
@@ -87,6 +90,8 @@ public:
 
     RTWindow *getParent() { return parent; }
 
+    struct Preload;
+
 private:
     void on_NB_switch_page(Gtk::Widget *page, guint page_num);
     void on_inspector_ready();
@@ -106,6 +111,13 @@ private:
     };
     MyMutex pendingLoadMutex;
     std::vector<struct pendingLoad *> pendingLoads;
+
+    // The images next to the one in the editor, decoded in the background
+    // so that opening one of them does not wait for that (see fileSelected)
+    void preloadNeighbors(const Glib::ustring &fname);
+    std::map<Glib::ustring, std::shared_ptr<Preload>> preloads_;
+    std::vector<std::pair<std::shared_ptr<Preload>, std::thread>> preload_threads_;
+    sigc::connection preload_conn_;
 
     int error;
 

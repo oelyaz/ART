@@ -2127,6 +2127,39 @@ void FileBrowser::buttonPressed(LWButton *button, int actionCode,
     }
 }
 
+std::vector<Thumbnail *> FileBrowser::getNeighbors(const Glib::ustring &fname,
+                                                   int n)
+{
+    MYREADERLOCK(l, entryRW);
+
+    std::vector<Thumbnail *> ret;
+    const int sz = fd.size();
+    int i = 0;
+    while (i < sz && fd[i]->filename != fname) {
+        ++i;
+    }
+    if (i == sz) {
+        return ret;
+    }
+    const auto add = [&](int k) -> bool {
+        if (k < 0 || k >= sz) {
+            return false;
+        }
+        if (!fd[k]->filtered) {
+            ret.push_back(static_cast<FileBrowserEntry *>(fd[k])->thumbnail);
+        }
+        return true;
+    };
+    int after = 0, before = 0;
+    for (int k = i + 1; after < n && add(k); ++k) {
+        after += !fd[k]->filtered;
+    }
+    for (int k = i - 1; before < n && add(k); --k) {
+        before += !fd[k]->filtered;
+    }
+    return ret;
+}
+
 void FileBrowser::openNextImage()
 {
     MYWRITERLOCK(l, entryRW);
