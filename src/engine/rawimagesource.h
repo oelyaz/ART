@@ -20,6 +20,8 @@
  */
 #pragma once
 
+#include <memory>
+
 #include "array2D.h"
 #include "color.h"
 #include "curves.h"
@@ -101,6 +103,27 @@ protected:
     // the interpolated blue plane:
     array2D<float> blue;
     bool rawDirty;
+    // What rawData and red/green/blue were last computed from (single-frame
+    // images only), so that preprocess() and demosaic() called again with
+    // the same arguments return at once: the editor opens an image that was
+    // loaded and demosaiced in advance (see FilePanel::preloadNeighbors).
+    struct PreprocDone {
+        RAWParams raw;
+        LensProfParams lens;
+        CoarseTransformParams coarse;
+        bool prepare_denoise;
+        ColorTemp wb;
+        bool keep_negatives;
+    };
+    std::unique_ptr<PreprocDone> preproc_done_;
+    struct DemosaicDone {
+        RAWParams raw;
+        bool auto_contrast;
+        double contrast_in;
+        double contrast_out;
+        int border;
+    };
+    std::unique_ptr<DemosaicDone> demosaic_done_;
     float psRedBrightness[4];
     float psGreenBrightness[4];
     float psBlueBrightness[4];

@@ -1694,6 +1694,15 @@ void RawImageSource::preprocess(const RAWParams &raw,
                                 const CoarseTransformParams &coarse,
                                 bool prepareDenoise, const ColorTemp &wb)
 {
+    if (preproc_done_ && preproc_done_->raw == raw &&
+        preproc_done_->lens == lensProf && preproc_done_->coarse == coarse &&
+        preproc_done_->prepare_denoise == prepareDenoise &&
+        preproc_done_->wb == wb &&
+        preproc_done_->keep_negatives == keep_negatives_) {
+        return;
+    }
+    preproc_done_.reset();
+    demosaic_done_.reset();
     deconv_radius_valid_ = false;
     //    BENCHFUN
     MyTime t1, t2;
@@ -2154,6 +2163,11 @@ void RawImageSource::preprocess(const RAWParams &raw,
     }
 
     rawDirty = true;
+    if (numFrames == 1) {
+        preproc_done_.reset(new PreprocDone{raw, lensProf, coarse,
+                                            prepareDenoise, wb,
+                                            keep_negatives_});
+    }
     return;
 }
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -2161,6 +2175,15 @@ void RawImageSource::preprocess(const RAWParams &raw,
 void RawImageSource::demosaic(const RAWParams &raw, bool autoContrast,
                               double &contrastThreshold)
 {
+    if (demosaic_done_ && !rgbSourceModified && demosaic_done_->raw == raw &&
+        demosaic_done_->auto_contrast == autoContrast &&
+        demosaic_done_->contrast_in == contrastThreshold &&
+        demosaic_done_->border == border) {
+        contrastThreshold = demosaic_done_->contrast_out;
+        return;
+    }
+    demosaic_done_.reset();
+    const double contrast_in = contrastThreshold;
     deconv_radius_valid_ = false;
     MyTime t1, t2;
     t1.set();
@@ -2265,6 +2288,11 @@ void RawImageSource::demosaic(const RAWParams &raw, bool autoContrast,
     t2.set();
 
     rgbSourceModified = false;
+    if (preproc_done_ &&
+        raw.bayersensor.method != RAWParams::BayerSensor::Method::PIXELSHIFT) {
+        demosaic_done_.reset(new DemosaicDone{raw, autoContrast, contrast_in,
+                                              contrastThreshold, border});
+    }
 
     if (settings->verbose) {
         if (getSensorType() == ST_BAYER) {
@@ -2283,6 +2311,8 @@ void RawImageSource::demosaic(const RAWParams &raw, bool autoContrast,
 
 void RawImageSource::flushRawData()
 {
+    preproc_done_.reset();
+    demosaic_done_.reset();
     deconv_radius_valid_ = false;
     if (rawData) {
         rawData(0, 0);
@@ -2291,6 +2321,7 @@ void RawImageSource::flushRawData()
 
 void RawImageSource::flushRGB()
 {
+    demosaic_done_.reset();
     if (green) {
         green(0, 0);
     }

@@ -25,8 +25,14 @@
 #include "rtwindow.h"
 #include "session.h"
 
+#include "../engine/imagesource.h"
+#include "../engine/profilestore.h"
+
 #include <condition_variable>
 #include <mutex>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace art { namespace gui {
 using namespace utils;
@@ -185,6 +191,83 @@ struct FilePanel::Preload {
 };
 
 namespace {
+
+using art::engine::procparams::ProcParams;
+using art::engine::procparams::RAWParams;
+using art::engine::procparams::WBParams;
+
+// The params the editor will most likely open t with: its own, or what the
+// default profile gives (as Thumbnail::createProcParamsForUpdate() would, but
+// without writing the sidecar).  False if unknown.
+bool likely_params(Thumbnail *t, ProcParams &pp)
+{
+    try {
+        if (t->hasProcParams()) {
+            pp = t->getProcParams();
+            return true;
+        }
+        const Glib::ustring defProf =
+            t->getType() == FT_Raw ? options.defProfRaw : options.defProfImg;
+        auto store = art::engine::ProfileStore::getInstance();
+        pp.setDefaults();
+        if (defProf == Options::DEFPROFILE_DYNAMIC) {
+            auto md = t->getMetaData();
+            auto dp = store->loadDynamicProfile(md.get());
+            return dp && dp->applyTo(pp);
+        }
+        const auto p = store->getProfile(defProf);
+        return p && p->applyTo(pp);
+    } catch (std::exception &) {
+        return false;
+    }
+}
+
+// What ImProcCoordinator::updatePreviewImage() does to the raw when it opens
+// an image at full detail; when the editor does the same, RawImageSource sees
+// that it has been done already.
+void preprocess_like_editor(art::engine::ImageSource *is, const ProcParams &pp)
+{
+    using art::engine::ColorTemp;
+    ColorTemp wb;
+    if (pp.wb.enabled) {
+        switch (pp.wb.method) {
+        case WBParams::CAMERA:
+            wb = is->getWB();
+            break;
+        case WBParams::CUSTOM_TEMP:
+            wb = ColorTemp(pp.wb.temperature, pp.wb.green, pp.wb.equal,
+                           "Custom");
+            break;
+        case WBParams::CUSTOM_MULT_LEGACY:
+            wb = ColorTemp(pp.wb.mult[0], pp.wb.mult[1], pp.wb.mult[2], 1.0);
+            break;
+        case WBParams::CUSTOM_MULT: {
+            double rm = pp.wb.mult[0], gm = pp.wb.mult[1], bm = pp.wb.mult[2];
+            is->wbCamera2Mul(rm, gm, bm);
+            wb = ColorTemp(rm, gm, bm);
+        } break;
+        default:
+            break;
+        }
+    }
+    is->setCurrentFrame(pp.raw.bayersensor.imageNum);
+    is->preprocess(pp.raw, pp.lensProf, pp.coarse, true, wb);
+    const bool bayer = is->getSensorType() == art::engine::ST_BAYER;
+    if (bayer) {
+        is->setBorder(pp.raw.bayersensor.method !=
+                              RAWParams::BayerSensor::Method::PIXELSHIFT
+                          ? pp.raw.bayersensor.border
+                          : std::max(pp.raw.bayersensor.border, 2));
+    } else if (is->getSensorType() == art::engine::ST_FUJI_XTRANS) {
+        is->setBorder(pp.raw.xtranssensor.border);
+    }
+    double contrast = bayer ? pp.raw.bayersensor.dualDemosaicContrast
+                            : pp.raw.xtranssensor.dualDemosaicContrast;
+    is->demosaic(pp.raw,
+                 bayer ? pp.raw.bayersensor.dualDemosaicAutoContrast
+                       : pp.raw.xtranssensor.dualDemosaicAutoContrast,
+                 contrast);
+}
 
 // runs in the thread of a ProgressConnector, as InitialImage::load would
 art::engine::InitialImage *
@@ -413,10 +496,30 @@ void FilePanel::preloadNeighbors(const Glib::ustring &fname)
                 auto p = std::make_shared<Preload>();
                 keep[n] = p;
                 const bool raw = t->getType() == FT_Raw;
-                preload_threads_.emplace_back(p, std::thread([p, n, raw]() {
+                // the editor demosaics at full detail from the start only
+                // with PD_Sidecar
+                auto pp = std::make_shared<ProcParams>();
+                const bool demosaic = raw && options.prevdemo == PD_Sidecar &&
+                                      likely_params(t, *pp);
+                preload_threads_.emplace_back(p, std::thread([p, n, raw, pp,
+                                                              demosaic]() {
+#ifdef _OPENMP
+                    // leave half of the cores to the image being edited
+                    omp_set_num_threads(std::max(omp_get_num_procs() / 2, 1));
+#endif
                     int err = 0;
                     art::engine::InitialImage *img =
                         art::engine::InitialImage::load(n, raw, &err, nullptr);
+                    if (img && demosaic) {
+                        bool dropped;
+                        {
+                            std::lock_guard<std::mutex> lock(p->mtx);
+                            dropped = p->dropped;
+                        }
+                        if (!dropped) {
+                            preprocess_like_editor(img->getImageSource(), *pp);
+                        }
+                    }
                     std::lock_guard<std::mutex> lock(p->mtx);
                     if (img && p->dropped) {
                         img->decreaseRef();
