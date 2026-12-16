@@ -156,6 +156,7 @@ protected:
     void setScale(int prevscale);
     void updatePreviewImage(int todo, bool panningRelatedChange);
     void updateWB();
+    static ColorTemp wbFor(const WBParams &wb, ImageSource *imgsrc);
 
     void notifyHistogramChanged();
     /// Updates L, R, G, and B histograms. Returns true unless not updated.
@@ -219,6 +220,13 @@ protected:
     int update_change_flags(const ProcParams &pp, int flags);
 
 public:
+    /** Do in advance, typically in a background thread, the work that opening
+     * imgsrc with params does first: preprocess and demosaic the raw at full
+     * detail, and the statistics of the automatic chroma denoise.  The
+     * processor that opens it then skips them if params still agree (see
+     * RawImageSource::preprocess() and the denoiseInfoStore). */
+    static void preload(ImageSource *imgsrc, const ProcParams &params);
+
     ImProcCoordinator();
     ~ImProcCoordinator() override;
     void assign(ImageSource *imgsrc);

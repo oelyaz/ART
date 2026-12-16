@@ -402,6 +402,17 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
             //     denoiseInfoStore.pparams = params;
             //     denoiseInfoStore.valid = false;
             // } else {
+            if (imgsrc->preloadedDenoiseInfo) {
+                // see preload(); update_pparams() below says whether it is
+                // still good for params
+                if (!denoiseInfoStore.valid) {
+                    denoiseInfoStore =
+                        *std::static_pointer_cast<
+                            ImProcFunctions::DenoiseInfoStore>(
+                            imgsrc->preloadedDenoiseInfo);
+                }
+                imgsrc->preloadedDenoiseInfo.reset();
+            }
             denoiseInfoStore.valid = denoiseInfoStore.update_pparams(params);
             // }
 
@@ -656,38 +667,85 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
     }
 }
 
+ColorTemp ImProcCoordinator::wbFor(const WBParams &wb, ImageSource *imgsrc)
+{
+    if (!wb.enabled) {
+        return ColorTemp();
+    }
+    switch (wb.method) {
+    case WBParams::CAMERA:
+        return imgsrc->getWB();
+    case WBParams::CUSTOM_TEMP:
+        return ColorTemp(wb.temperature, wb.green, wb.equal, "Custom");
+    case WBParams::CUSTOM_MULT_LEGACY:
+        return ColorTemp(wb.mult[0], wb.mult[1], wb.mult[2], 1.0);
+    case WBParams::CUSTOM_MULT: {
+        double rm = wb.mult[0];
+        double gm = wb.mult[1];
+        double bm = wb.mult[2];
+        imgsrc->wbCamera2Mul(rm, gm, bm);
+        return ColorTemp(rm, gm, bm); //, 1.0);
+    }
+    case WBParams::AUTO:
+    default:
+        return ColorTemp();
+    }
+}
+
 void ImProcCoordinator::updateWB()
 {
     art::utils::MyMutex::MyLock initLock(minit);
+    currWB = wbFor(params.wb, imgsrc);
+}
 
-    currWB = ColorTemp(params.wb.temperature, params.wb.green, params.wb.equal,
-                       "Custom");
 
-    if (!params.wb.enabled) {
-        currWB = ColorTemp();
-    } else {
-        switch (params.wb.method) {
-        case WBParams::CAMERA:
-            currWB = imgsrc->getWB();
-            break;
-        case WBParams::CUSTOM_TEMP:
-            currWB = ColorTemp(params.wb.temperature, params.wb.green,
-                               params.wb.equal, "Custom");
-            break;
-        case WBParams::CUSTOM_MULT_LEGACY:
-            currWB = ColorTemp(params.wb.mult[0], params.wb.mult[1],
-                               params.wb.mult[2], 1.0);
-            break;
-        case WBParams::CUSTOM_MULT: {
-            double rm = params.wb.mult[0];
-            double gm = params.wb.mult[1];
-            double bm = params.wb.mult[2];
-            imgsrc->wbCamera2Mul(rm, gm, bm);
-            currWB = ColorTemp(rm, gm, bm); //, 1.0);
-        } break;
-        case WBParams::AUTO:
-        default:
-            currWB = ColorTemp();
+void ImProcCoordinator::preload(ImageSource *imgsrc, const ProcParams &params)
+{
+    // as updatePreviewImage() does when an image is opened (todo == ALL) with
+    // PD_Sidecar, i.e. at full detail with the white balance before demosaic
+    const ColorTemp wb = wbFor(params.wb, imgsrc);
+    const RAWParams &rp = params.raw;
+    imgsrc->setCurrentFrame(rp.bayersensor.imageNum);
+    imgsrc->preprocess(rp, params.lensProf, params.coarse, true, wb);
+    const bool bayer = imgsrc->getSensorType() == ST_BAYER;
+    if (bayer) {
+        imgsrc->setBorder(
+            rp.bayersensor.method != RAWParams::BayerSensor::Method::PIXELSHIFT
+                ? rp.bayersensor.border
+                : std::max(rp.bayersensor.border, 2));
+    } else if (imgsrc->getSensorType() == ST_FUJI_XTRANS) {
+        imgsrc->setBorder(rp.xtranssensor.border);
+    }
+    double contrast = bayer ? rp.bayersensor.dualDemosaicContrast
+                            : rp.xtranssensor.dualDemosaicContrast;
+    imgsrc->demosaic(rp,
+                     bayer ? rp.bayersensor.dualDemosaicAutoContrast
+                           : rp.xtranssensor.dualDemosaicAutoContrast,
+                     contrast);
+
+    // the automatic white balance is only known once the processor has run
+    if (params.denoise.enabled &&
+        params.denoise.chrominanceMethod ==
+            DenoiseParams::ChrominanceMethod::AUTOMATIC &&
+        !(params.wb.enabled && params.wb.method == WBParams::AUTO)) {
+        ImProcFunctions ipf(&params, true);
+        ipf.setPipeline(ImProcFunctions::Pipeline::PREVIEW);
+        auto store = std::make_shared<ImProcFunctions::DenoiseInfoStore>();
+        store->update_pparams(params);
+        DenoiseParams dn = params.denoise;
+        ipf.denoiseComputeParams(imgsrc, wb, *store, dn);
+        if (store->valid) {
+            imgsrc->preloadedDenoiseInfo = store;
+        }
+        // its getImage() calls may have reconstructed the highlights in
+        // place, which the processor would undo with a demosaic of its own
+        if (imgsrc->isRGBSourceModified()) {
+            contrast = bayer ? rp.bayersensor.dualDemosaicContrast
+                             : rp.xtranssensor.dualDemosaicContrast;
+            imgsrc->demosaic(rp,
+                             bayer ? rp.bayersensor.dualDemosaicAutoContrast
+                                   : rp.xtranssensor.dualDemosaicAutoContrast,
+                             contrast);
         }
     }
 }

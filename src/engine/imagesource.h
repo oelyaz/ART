@@ -30,6 +30,7 @@
 #include "procparams.h"
 #include "rtengine.h"
 #include <glibmm.h>
+#include <memory>
 #include <vector>
 
 namespace art { namespace engine {
@@ -61,6 +62,11 @@ protected:
     // double dirpyrdenoiseExpComp;
 
 public:
+    /** Statistics of the automatic chroma denoise computed in advance by
+     * ImProcCoordinator::preload() (an ImProcFunctions::DenoiseInfoStore),
+     * for the processor that opens this image to take. */
+    std::shared_ptr<void> preloadedDenoiseInfo;
+
     ImageSource()
         : references(1), redAWBMul(-1.), greenAWBMul(-1.), blueAWBMul(-1.),
           embProfile(nullptr), idata(nullptr)

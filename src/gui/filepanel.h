@@ -31,7 +31,6 @@
 #include <gtkmm.h>
 #include <map>
 #include <memory>
-#include <thread>
 
 namespace art { namespace gui {
 using namespace utils;
@@ -116,7 +115,6 @@ private:
     // so that opening one of them does not wait for that (see fileSelected)
     void preloadNeighbors(const Glib::ustring &fname);
     std::map<Glib::ustring, std::shared_ptr<Preload>> preloads_;
-    std::vector<std::pair<std::shared_ptr<Preload>, std::thread>> preload_threads_;
     sigc::connection preload_conn_;
 
     int error;

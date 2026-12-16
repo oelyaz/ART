@@ -26,7 +26,9 @@
 #include "session.h"
 
 #include "../engine/imagesource.h"
+#include "../engine/improccoordinator.h"
 #include "../engine/profilestore.h"
+#include "../engine/threadpool.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -175,6 +177,7 @@ struct FilePanel::Preload {
     std::mutex mtx;
     std::condition_variable cv;
     art::engine::InitialImage *img = nullptr;
+    bool started = false;
     bool done = false;
     bool dropped = false;
 
@@ -193,8 +196,6 @@ struct FilePanel::Preload {
 namespace {
 
 using art::engine::procparams::ProcParams;
-using art::engine::procparams::RAWParams;
-using art::engine::procparams::WBParams;
 
 // The params the editor will most likely open t with: its own, or what the
 // default profile gives (as Thumbnail::createProcParamsForUpdate() would, but
@@ -222,53 +223,6 @@ bool likely_params(Thumbnail *t, ProcParams &pp)
     }
 }
 
-// What ImProcCoordinator::updatePreviewImage() does to the raw when it opens
-// an image at full detail; when the editor does the same, RawImageSource sees
-// that it has been done already.
-void preprocess_like_editor(art::engine::ImageSource *is, const ProcParams &pp)
-{
-    using art::engine::ColorTemp;
-    ColorTemp wb;
-    if (pp.wb.enabled) {
-        switch (pp.wb.method) {
-        case WBParams::CAMERA:
-            wb = is->getWB();
-            break;
-        case WBParams::CUSTOM_TEMP:
-            wb = ColorTemp(pp.wb.temperature, pp.wb.green, pp.wb.equal,
-                           "Custom");
-            break;
-        case WBParams::CUSTOM_MULT_LEGACY:
-            wb = ColorTemp(pp.wb.mult[0], pp.wb.mult[1], pp.wb.mult[2], 1.0);
-            break;
-        case WBParams::CUSTOM_MULT: {
-            double rm = pp.wb.mult[0], gm = pp.wb.mult[1], bm = pp.wb.mult[2];
-            is->wbCamera2Mul(rm, gm, bm);
-            wb = ColorTemp(rm, gm, bm);
-        } break;
-        default:
-            break;
-        }
-    }
-    is->setCurrentFrame(pp.raw.bayersensor.imageNum);
-    is->preprocess(pp.raw, pp.lensProf, pp.coarse, true, wb);
-    const bool bayer = is->getSensorType() == art::engine::ST_BAYER;
-    if (bayer) {
-        is->setBorder(pp.raw.bayersensor.method !=
-                              RAWParams::BayerSensor::Method::PIXELSHIFT
-                          ? pp.raw.bayersensor.border
-                          : std::max(pp.raw.bayersensor.border, 2));
-    } else if (is->getSensorType() == art::engine::ST_FUJI_XTRANS) {
-        is->setBorder(pp.raw.xtranssensor.border);
-    }
-    double contrast = bayer ? pp.raw.bayersensor.dualDemosaicContrast
-                            : pp.raw.xtranssensor.dualDemosaicContrast;
-    is->demosaic(pp.raw,
-                 bayer ? pp.raw.bayersensor.dualDemosaicAutoContrast
-                       : pp.raw.xtranssensor.dualDemosaicAutoContrast,
-                 contrast);
-}
-
 // runs in the thread of a ProgressConnector, as InitialImage::load would
 art::engine::InitialImage *
 take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
@@ -282,9 +236,6 @@ FilePanel::~FilePanel()
     preload_conn_.disconnect();
     for (auto &e : preloads_) {
         e.second->drop();
-    }
-    for (auto &t : preload_threads_) {
-        t.second.join();
     }
 
     idle_register.destroy();
@@ -462,8 +413,11 @@ take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
     art::engine::InitialImage *img = nullptr;
     {
         std::unique_lock<std::mutex> lock(p->mtx);
-        p->cv.wait(lock, [&p]() { return p->done; });
-        std::swap(img, p->img);
+        // still queued (behind thumbnails, say): not worth waiting for
+        if (p->started) {
+            p->cv.wait(lock, [&p]() { return p->done; });
+            std::swap(img, p->img);
+        }
         p->dropped = true;
     }
     if (img) {
@@ -506,54 +460,55 @@ void FilePanel::preloadNeighbors(const Glib::ustring &fname)
                 auto pp = std::make_shared<ProcParams>();
                 const bool demosaic = raw && options.prevdemo == PD_Sidecar &&
                                       likely_params(t, *pp);
-                preload_threads_.emplace_back(p, std::thread([p, n, raw, pp,
-                                                              demosaic]() {
+                // a pool worker, not a thread of its own: the GPU keeps some
+                // resources per thread for as long as the thread lives
+                art::engine::ThreadPool::add_task(
+                    art::engine::ThreadPool::Priority::NORMAL,
+                    [p, n, raw, pp, demosaic]() {
+                        {
+                            std::lock_guard<std::mutex> lock(p->mtx);
+                            if (p->dropped) {
+                                p->done = true;
+                                p->cv.notify_all();
+                                return;
+                            }
+                            p->started = true;
+                        }
 #ifdef _OPENMP
-                    // leave half of the cores to the image being edited
-                    omp_set_num_threads(std::max(omp_get_num_procs() / 2, 1));
+                        // leave half of the cores to the image being edited
+                        const int nt = omp_get_max_threads();
+                        omp_set_num_threads(std::max(omp_get_num_procs() / 2, 1));
 #endif
-                    int err = 0;
-                    art::engine::InitialImage *img =
-                        art::engine::InitialImage::load(n, raw, &err, nullptr);
-                    if (img && demosaic) {
+                        int err = 0;
+                        art::engine::InitialImage *img =
+                            art::engine::InitialImage::load(n, raw, &err,
+                                                            nullptr);
                         bool dropped;
                         {
                             std::lock_guard<std::mutex> lock(p->mtx);
                             dropped = p->dropped;
                         }
-                        if (!dropped) {
-                            preprocess_like_editor(img->getImageSource(), *pp);
+                        if (img && demosaic && !dropped) {
+                            art::engine::ImProcCoordinator::preload(
+                                img->getImageSource(), *pp);
                         }
-                    }
-                    std::lock_guard<std::mutex> lock(p->mtx);
-                    if (img && p->dropped) {
-                        img->decreaseRef();
-                        img = nullptr;
-                    }
-                    p->img = img;
-                    p->done = true;
-                    p->cv.notify_all();
-                }));
+#ifdef _OPENMP
+                        omp_set_num_threads(nt);
+#endif
+                        std::lock_guard<std::mutex> lock(p->mtx);
+                        if (img && p->dropped) {
+                            img->decreaseRef();
+                            img = nullptr;
+                        }
+                        p->img = img;
+                        p->done = true;
+                        p->cv.notify_all();
+                    });
             }
             for (auto &e : preloads_) {
                 e.second->drop();
             }
             preloads_.swap(keep);
-            // forget the threads that are over
-            for (size_t i = 0; i < preload_threads_.size();) {
-                auto &p = *preload_threads_[i].first;
-                bool done;
-                {
-                    std::lock_guard<std::mutex> lock(p.mtx);
-                    done = p.done;
-                }
-                if (done) {
-                    preload_threads_[i].second.join();
-                    preload_threads_.erase(preload_threads_.begin() + i);
-                } else {
-                    ++i;
-                }
-            }
             return false;
         },
         500);
