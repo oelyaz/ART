@@ -201,12 +201,18 @@ protected:
     // snapshots it and abandons itself, between tools, if it moves; never
     // reset, so it cannot go stale.
     std::atomic<uint64_t> changeGen_{0};
+    // Bumped by every updatePreviewImage() (under mProcessing): a crop image
+    // rendered at the same value would be rendered the same way again
+    uint64_t renderGen_ = 0;
     bool updaterRunning;
     ProcParams nextParams;
     bool destroying;
     void startProcessing();
     void process();
     bool highQualityComputed;
+    // the white balance the raw was last preprocessed and demosaiced with at
+    // full detail (getTemp() <= 0: none, i.e. not as WB_BEFORE wants it)
+    ColorTemp hqRawWB_;
 
     void wait_not_running();
     void set_updater_running(bool val);

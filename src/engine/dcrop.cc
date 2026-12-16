@@ -25,6 +25,7 @@
 #include "refreshmap.h"
 #include "rt_math.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
@@ -246,6 +247,9 @@ void Crop::updateImpl(int todo)
 
     if (overrideWindow) {
         cropImageListener->getWindow(wx, wy, ww, wh, ws);
+        if (showCached(wx, wy, ww, wh, ws)) {
+            return;
+        }
     }
 
     // re-allocate sub-images and arrays if their dimensions changed
@@ -259,9 +263,10 @@ void Crop::updateImpl(int todo)
             setCropSizes(wx, wy, ww, wh, ws, true); // this set skip=ws
     }
 
-    if (incremental_) {
+    {
         // the contents of the buffers also depend on the position of the
-        // window, not only on its size
+        // window, not only on its size (and a window shown from shown_ did
+        // not touch them)
         const Geometry g{cropx, cropy, cropw, croph, skip, leftBorder,
                          upperBorder};
         if (!haveGeom_ || g != lastGeom_) {
@@ -328,6 +333,7 @@ void Crop::updateImpl(int todo)
         }
 
         PreviewProps pp(trafx, trafy, trafw * skip, trafh * skip, skip);
+        ART_PROFILE_SCOPE("view:getImage");
         parent->imgsrc->getImage(parent->currWB, tr, origCrop, pp,
                                  params.exposure, params.raw);
 
@@ -361,6 +367,7 @@ void Crop::updateImpl(int todo)
                     params.denoise.chrominanceBlueYellow);
             }
 
+            ART_PROFILE_SCOPE("view:denoise");
             parent->ipf.denoise(parent->imgsrc, parent->currWB, denoiseCrop,
                                 params.denoise);
 
@@ -530,6 +537,7 @@ void Crop::updateImpl(int todo)
         }
 
         if (redo_transform) {
+            ART_PROFILE_SCOPE("view:transform");
             transformDone_ = false;
             parent->ipf.transform(
                 baseCrop, transCrop, cropx / skip, cropy / skip, trafx / skip,
@@ -612,11 +620,73 @@ void Crop::updateImpl(int todo)
         cropImageListener->setDetailedCrop(final, finaltrue, params.icm,
                                            params.crop, rqcropx, rqcropy,
                                            rqcropw, rqcroph, skip);
+        if (overrideWindow) {
+            keepShown(wx, wy, ww, wh, ws, final, finaltrue);
+        }
         delete final;
         delete finaltrue;
         delete cropImgtrue;
     }
 }
+
+bool Crop::showCached(int wx, int wy, int ww, int wh, int ws)
+{
+    if (PipetteBuffer::getEditID() != art::utils::EUID_None ||
+        parent->sharpMask) {
+        return false;
+    }
+    for (size_t i = 0; i < shown_.size(); ++i) {
+        Shown &e = shown_[i];
+        if (e.gen == parent->renderGen_ && e.x == wx && e.y == wy &&
+            e.w == ww && e.h == wh && e.skip == ws) {
+            if (settings->verbose > 1 || getenv("ART_STAGE_CACHE_TRACE")) {
+                std::cerr << "Crop: window shown again from the cache"
+                          << std::endl;
+            }
+            // what the processor asks about this crop is about the window
+            skip = ws;
+            cropImageListener->setDetailedCrop(e.img.get(), e.imgtrue.get(),
+                                               e.icm, e.crop, wx, wy, ww, wh,
+                                               ws);
+            std::rotate(shown_.begin(), shown_.begin() + i,
+                        shown_.begin() + i + 1);
+            return true;
+        }
+    }
+    return false;
+}
+
+
+void Crop::keepShown(int wx, int wy, int ww, int wh, int ws, const Image8 *img,
+                     const Image8 *imgtrue)
+{
+    constexpr size_t max_kept = 4;
+    const uint64_t gen = parent->renderGen_;
+    shown_.erase(std::remove_if(shown_.begin(), shown_.end(),
+                                [&](const Shown &e) {
+                                    return e.gen != gen ||
+                                           (e.x == wx && e.y == wy &&
+                                            e.w == ww && e.h == wh &&
+                                            e.skip == ws);
+                                }),
+                 shown_.end());
+    if (shown_.size() >= max_kept) {
+        shown_.pop_back();
+    }
+    Shown e;
+    e.x = wx;
+    e.y = wy;
+    e.w = ww;
+    e.h = wh;
+    e.skip = ws;
+    e.gen = gen;
+    e.img.reset(img->copy());
+    e.imgtrue.reset(imgtrue->copy());
+    e.icm = parent->params.icm;
+    e.crop = parent->params.crop;
+    shown_.insert(shown_.begin(), std::move(e));
+}
+
 
 void Crop::freeAll()
 {

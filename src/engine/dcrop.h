@@ -125,6 +125,20 @@ private:
     void noteChange(int todo);
     /// When this crop last made it to the end of an update.
     std::chrono::steady_clock::time_point lastShown_{};
+    /// The last few images sent to the listener, so that going back to one of
+    /// their windows (zooming out and in again, say) with nothing changed
+    /// since costs no rendering (see updateImpl())
+    struct Shown {
+        int x, y, w, h, skip;
+        uint64_t gen;
+        std::unique_ptr<Image8> img, imgtrue;
+        ColorManagementParams icm;
+        CropParams crop;
+    };
+    std::vector<Shown> shown_;
+    bool showCached(int wx, int wy, int ww, int wh, int ws);
+    void keepShown(int wx, int wy, int ww, int wh, int ws, const Image8 *img,
+                   const Image8 *imgtrue);
 
 protected:
 

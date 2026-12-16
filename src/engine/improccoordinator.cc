@@ -143,6 +143,7 @@ void ImProcCoordinator::restoreParams() { params = paramsBackup; }
 // used
 void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
 {
+    ++renderGen_;
     // ART_PROFILE=1: the per-operator table of every editor update, on stderr
     struct ProfileReport {
         ~ProfileReport() { PipelineProfile::report("editor update"); }
@@ -274,8 +275,10 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
         // compute it when high detail is needed
         if ((todo & M_PREPROC) ||
             (!highDetailPreprocessComputed && highDetailNeeded)) {
+            ART_PROFILE_SCOPE("raw:preprocess");
             imgsrc->preprocess(rp, params.lensProf, params.coarse, true,
                                preproc_wb);
+            hqRawWB_ = ColorTemp();
             if (flatFieldAutoClipListener && rp.ff_AutoClipControl) {
                 flatFieldAutoClipListener->flatFieldAutoClipValueChanged(
                     imgsrc->getFlatFieldAutoClipValue());
@@ -327,8 +330,10 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
                 imgsrc->getSensorType() == ST_BAYER
                     ? params.raw.bayersensor.dualDemosaicContrast
                     : params.raw.xtranssensor.dualDemosaicContrast;
+            ART_PROFILE_SCOPE_NAMED(prof_dem, "raw:demosaic");
             imgsrc->demosaic(rp, autoContrast,
                              contrastThreshold); // enabled demosaic
+            prof_dem.stop();
 
             if (imgsrc->getSensorType() == ST_BAYER &&
                 bayerAutoContrastListener && autoContrast) {
@@ -345,6 +350,7 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
             // need to set the M_INIT flag
             todo |= M_INIT;
             highDetailRawComputed = highDetailNeeded;
+            hqRawWB_ = highDetailNeeded ? preproc_wb : ColorTemp();
         }
 
         setScale(scale);
@@ -388,8 +394,10 @@ void ImProcCoordinator::updatePreviewImage(int todo, bool panningRelatedChange)
             }
 
             // setScale(scale);
+            ART_PROFILE_SCOPE_NAMED(prof_gi, "navigator:getImage");
             imgsrc->getImage(currWB, tr, orig_prev, pp, params.exposure,
                              params.raw);
+            prof_gi.stop();
             // if (todo & M_INIT) {
             //     denoiseInfoStore.pparams = params;
             //     denoiseInfoStore.valid = false;
@@ -1655,6 +1663,12 @@ bool ImProcCoordinator::getHighQualComputed()
         if (art::gui::options.prevdemo == art::gui::PD_Sidecar &&
             art::gui::options.wb_preview_mode != art::gui::Options::WB_BEFORE_HIGH_DETAIL) {
             // we already have high quality preview
+            setHighQualComputed();
+        } else if (art::gui::options.prevdemo == art::gui::PD_Sidecar &&
+                   hqRawWB_.getTemp() > 0 && hqRawWB_ == currWB) {
+            // the raw was demosaiced at full detail with the current white
+            // balance already (e.g. when the image was opened): redoing it
+            // would only add a second or so to the first zoom to 100%
             setHighQualComputed();
         } else {
             for (size_t i = 0; i < crops.size() - 1;

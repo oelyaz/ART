@@ -338,8 +338,11 @@ void CropHandler::setZoom(int z, int centerx, int centery)
             cropPixbuftrue.clear();
         }
 
-        zoom_conn_ = Glib::signal_timeout().connect(sigc::slot<bool>(doit),
-                                                    options.adjusterMaxDelay);
+        // only long enough to merge the steps of one turn of the mouse wheel:
+        // the update itself is abandoned if a newer one comes (see
+        // Settings::preview_abort_starve_ms), and every millisecond here is
+        // added to the zoom latency (it used to be adjusterMaxDelay, 200 ms)
+        zoom_conn_ = Glib::signal_timeout().connect(sigc::slot<bool>(doit), 30);
     }
 
     // if (enabled && (oldZoom != zoom || oldcax != cax || oldcay != cay ||
