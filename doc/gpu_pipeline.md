@@ -204,9 +204,22 @@ only then issues the device copy — three passes over 169 MB per plane per
 direction, plus an allocation, against the single memcpy the mapped path does.
 So the default is to map wherever the device offers it, and
 `ART_GPU_HOST_VISIBLE_DEVICE_LOCAL=0` is how to re-measure staging once
-`plane_io.h` stops copying three times. Without resizable BAR the window is
-only ~256 MB, so a large image would fail the allocation and stage anyway;
-that case has not been measured.
+`plane_io.h` stops copying three times.
+
+**Except a small BAR window.** Without resizable BAR (a GTX 1070 Ti, for
+example) the window is ~256 MB, and every program on the GPU shares it. A
+full-size image did not fit and was staged anyway, but the navigator, the
+crops and the scratch buffers did, so ART filled the window. While ART ran,
+hardware video decoding in a browser failed. `hostVisibleDeviceLocalWanted()`
+therefore maps device memory on a discrete GPU only when the window
+(`Caps::host_visible_device_local_bytes`) is at least half of VRAM.
+
+**ART leaves VRAM to other programs.** `Context::allocateBuffer()` counts the
+device-local memory of ART's buffers. It refuses an allocation that would take
+ART over `ART_GPU_MAX_VRAM_MB` (default 3/4 of the heap). With
+`VK_EXT_memory_budget`, it also refuses one that would leave less than 1/8 of
+the heap (at least 512 MB) below the budget that the driver gives the process.
+The op then falls back to the CPU, as for any other allocation failure.
 
 **Read-back is the exception.** `ImageResidency::download()` and `copyTo()` go
 through a `HOST_CACHED` staging buffer on a discrete GPU (`stagedReadback()`,
