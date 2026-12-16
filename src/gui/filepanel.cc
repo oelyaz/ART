@@ -479,6 +479,11 @@ take_preloaded(std::shared_ptr<FilePanel::Preload> p, Glib::ustring fname,
 void FilePanel::preloadNeighbors(const Glib::ustring &fname)
 {
     preload_conn_.disconnect();
+    // for A/B measurements
+    static const bool off = g_getenv("ART_NO_PRELOAD") != nullptr;
+    if (off) {
+        return;
+    }
     // after the first rendering of fname has had the CPU for a while
     preload_conn_ = Glib::signal_timeout().connect(
         [this, fname]() -> bool {
